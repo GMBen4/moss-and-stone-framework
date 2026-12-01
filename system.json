@@ -1,0 +1,40 @@
+{
+  "id": "moss-and-stone-framework",
+  "title": "Moss & Stone",
+  "description": "Independent Woodland-inspired modernization of Moss & Stone for EZD6 v1.9.1.",
+  "version": "0.2.4",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.369"
+  },
+  "authors": [
+    {
+      "name": "Community Foundry Build"
+    }
+  ],
+  "esmodules": [
+    "scripts/moss-and-stone.js",
+    "scripts/themes.mjs"
+  ],
+  "styles": [
+    "styles/moss-and-stone.css",
+    "styles/framework.css"
+  ],
+  "languages": [],
+  "packs": [],
+  "gridDistance": 5,
+  "gridUnits": "ft",
+  "primaryTokenAttribute": "strikes",
+  "secondaryTokenAttribute": "karma",
+  "flags": {
+    "gmben-framework": {
+      "version": "0.8.0",
+      "runtime": "0.7.0",
+      "legacy": "1.9.1",
+      "themePilot": "0.8.1-0.8.3-prototype"
+    }
+  },
+  "url": "https://github.com/GMBen4/moss-and-stone-framework",
+  "manifest": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.4/system.json",
+  "download": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.4/moss-and-stone-framework-v0.2.4.zip"
+}
