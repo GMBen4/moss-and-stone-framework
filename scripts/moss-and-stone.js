@@ -36,9 +36,27 @@ function mossHeroDiceBlocked(actor) {
   return enemies.some(a => Boolean(a.system?.isHollowEyes) || Boolean(a.system?.isHollowTongue));
 }
 
+function mossPesterApplies(enemy, defender) {
+  const d = defender?.system;
+  return Boolean(defender?.type === "adventurer" && d?.path === "frogTosser" && d.frogStatus === "onTarget" && d.frogMode === "pester" && d.frogTargetUuid === enemy?.uuid);
+}
+
+function mossIsHollow(actor) {
+  return actor?.type === "enemy" && Boolean(actor.system?.isHollowEyes || actor.system?.isHollowTongue);
+}
+
+async function mossConfirmShieldRetaliation() {
+  return Boolean(await foundry.applications.api.DialogV2.confirm({window:{title:"Extra Defense"},content:"<p>Was the attacker in melee range when the Armor Save rolled 6?</p>",yes:{label:"Yes — retaliate"},no:{label:"No — no damage"},rejectClose:false}));
+}
+
+function mossFightingHollow() {
+  return Boolean(game.combat?.started && Array.from(game.combat.combatants ?? []).some(c => mossIsHollow(c.actor)));
+}
+
 function mossKarmaBlocked(actor) {
   if (!actor || actor.type !== "adventurer") return true;
   if (mossActorHasInclination(actor, "scarred")) return true;
+  if (actor.system?.path === "priest" && mossFightingHollow()) return false;
   if (game.combat?.started && actor.system?.karmaAvailable === false) return true;
   const enemies = game.combat?.started ? Array.from(game.combat.combatants ?? []).map(c => c.actor).filter(a => a?.type === "enemy") : [];
   const hollowTongue = enemies.some(a => Boolean(a.system?.isHollowTongue));
@@ -505,18 +523,16 @@ async function mossNpcArmorHeroReroll(event, message) {
   button.disabled = true;
   try {
     await actor.update({"system.heroDice":hero-1});
-    const shieldHeroBoon = actor.system?.path === "shieldBearer" && actor.system?.shieldIntact !== false;
-    const formula = shieldHeroBoon ? "2d6kh1" : "1d6";
+    const formula = "1d6";
     const roll = await (new Roll(formula)).evaluate();
     void showSupplemental3DRoll(roll);
     const results = roll.dice[0]?.results?.map(r=>Number(r.result)) ?? [Number(roll.total ?? 0)];
     const kept = Math.max(...results);
     const blocked = kept !== 1 && kept >= armorTarget;
     const notes = [];
-    if (shieldHeroBoon) notes.push("Staying Alive: Hero Die rolled with a Boon");
 
     if (blocked) {
-      if (kept === 6 && actor.system?.path === "shieldBearer" && actor.system?.shieldIntact !== false && attackerTokenUuid) {
+      if (kept === 6 && actor.system?.path === "shieldBearer" && actor.system?.shieldIntact !== false && attackerTokenUuid && await mossConfirmShieldRetaliation()) {
         await mossRequestStrikeDamage(attackerTokenUuid, 1);
         notes.push("Extra Defense: 1 Strike returned to attacker");
       }
@@ -755,29 +771,29 @@ const TINKER_TOOLS = {
 const SPECIES = {
   "": { label: "— Choose Species —", abilities: "" },
   squirrel: { label: "Squirrel", abilities: `Perfect Landing — Voluntary falls cause no damage; if pushed or knocked from a harmful height, take 1 Strike only on a roll of 1.\n\nExpert Climber — Boon to climbing. Using all four limbs, you can move across walls and ceilings.\n\nCaches and Stashes — Automatically spot most hidden compartments, traps, and doors; sophisticated hiding places may require a Boon roll.` },
-  mouse: { label: "Mouse", abilities: `Forager — On the party's daily Supplies roll, you always bring back something useful even if no Supply is found.\n\nTiny — Squeeze into places most cannot and gain a Boon to hiding.\n\nArt of the Sniff — Easily detect poisonous food, plants, and foul water. You can smell approaching danger and cannot normally be surprised by it.` },
+  mouse: { label: "Mouse", abilities: `Forager — On the party's daily Supplies roll, you always bring back something useful even if no Supply is found.\n\nTiny — Squeeze into places most cannot and gain a Boon to hiding.\n\nSilver Tongue — Gain a Boon to non-intimidating speech checks.` },
   hedgehog: { label: "Hedgehog", abilities: `Sharp Defense — Once per combat, after a successful Armor Save against a melee attack, deal 1 Strike to the attacker.\n\nGrapple Free — Roll with a Boon when an enemy grapples you. On a 6, also deal 1 Strike to that enemy.` },
   otter: { label: "Otter", abilities: `Aquatic Aspirations — Boon to swimming and difficult non-combat underwater tasks; you can hold your breath for a very long time.\n\nUnderwater Movement — While fully submerged, Armor Saves roll with a Boon.\n\nNatural Engineer — Outside combat, improvise a makeshift device from surrounding objects. If the RR approves, roll 2d6 and succeed on 4+; on failure you cannot retry that scene.` },
   badger: { label: "Badger", abilities: `Honey Badger Don't Care — Boost Predator Rating by +1 die.\n\nBeefy — Gain +1 maximum Strike.\n\nStrong — Boon to strength-related tasks.`, strikeBonus: 1, predatorBonus: 1 },
-  mole: { label: "Mole", abilities: `Burrow — Boon to digging; you dig much faster than most and can burrow underground.\n\nBlind Sense — Darkness does not hinder you.\n\nBig Claws — Melee attacks with your own claws roll with 1 Boon; this does not stack with melee-weapon Boons.` },
+  mole: { label: "Mole", abilities: `Burrow — Boon to digging; you dig much faster than most and can burrow underground.\n\nBlind Sense — Darkness does not hinder you.\n\nArt of the Sniff — Detect poisonous food, plants and foul water. Stealth cannot surprise you; against a sudden attack based on speed, roll 4+ on 1d6 to avoid surprise.` },
   hare: { label: "Hare", abilities: `Lucky Rabbit Feet — Miraculous Saves roll with a Boon.\n\nBig Eared — Exceptional hearing lets you detect Hollow Tongue whispers early and distinguish a Hollow Tongue from a Whisper Stone.` },
   stoat: { label: "Stoat", abilities: `Slippery — Roll 4+ to escape a bad situation such as a grapple; this takes no action, though it cannot negate a combat hit.\n\nWar Dance — Once per combat, if not surprised, add +2 Boons to the party Predator Roll. You may decide after the roll.\n\nVictory Dance — After landing a killing blow, your next attack gains an extra Boon.` }
 };
 
 const PATHS = {
   "": { label: "— Choose Adventurer Path —", strikes: 3, armor: 6, miraculous: 6, predator: 1, abilities: "" },
-  shieldBearer: { label: "Warrior — Shield Bearer", strikes: 3, armor: 5, miraculous: 6, predator: 2, abilities: `Unmovable — You can only use melee attacks; they ignore all Banes. Your melee attacks cannot crit, but a rolled 6 gives +1 Karma.\n\nExtra Defense — With a shield, Armor Saves gain a Boon; a 6 deals 1 Strike to the attacker.\n\nShield Expertise — Once per scene, your shield can absorb 1 Strike from a failed Armor Save for you or a close ally.\n\nIntercept — When an adjacent ally is attacked, you may make the Armor Save for them, using your own Karma. Unlimited uses per round.\n\nStaying Alive — Hero Dice used to aid defensive maneuvers roll with a Boon.\n\nNot Today! — Once per scene as a free action, shield yourself or a close ally from all attack damage for a round, destroying the shield. Spend 5 Karma to prevent the break; if you let it break, reflect the absorbed damage to the attacker.` },
+  shieldBearer: { label: "Warrior — Shield Bearer", strikes: 3, armor: 5, miraculous: 6, predator: 2, abilities: `Unmovable — You can only use melee attacks; they ignore all Banes. Your melee attacks cannot crit, but a rolled 6 gives +1 Karma.\n\nExtra Defense — With a shield, Armor Saves gain a Boon; a 6 deals 1 Strike to the attacker only if the attacker was in melee range.\n\nShield Expertise — Once per scene, your shield can absorb 1 Strike from a failed Armor Save for you or a close ally.\n\nIntercept — When an adjacent ally is attacked, you may make the Armor Save for them, using your own Karma. Unlimited uses per round.\n\nStaying Alive — Miraculous Saves gain a Boon when you can use your intact shield in the process.\n\nNot Today! — Once per scene as a free action, shield yourself or a close ally from all attack damage for a round, destroying the shield. May be declared after damage is rolled, including suitable area or cleave attacks. Spend 5 Karma to prevent the break; otherwise reflect the absorbed damage to the attacker. A broken shield disables Extra Defense, Shield Expertise and Staying Alive.` },
   barbarian: { label: "Warrior — Barbarian", strikes: 4, armor: 5, miraculous: 5, predator: 3, abilities: `Large Weapon — Two-handed large weapons crit on 5–6.\n\nEverything is a Weapon — Melee attacks with weapons, or other two-handed objects, roll with a Boon.\n\nToo Angry to Die — When you would lose your last Strike, roll 1d6. On a 6, ignore the hit and immediately attack back.\n\nBloodlust — After a killing blow, if another adjacent enemy has not been attacked by you this turn, make another attack. If it hits, it is automatically a crit and can confirm normally.` },
-  hollowTongueHunter: { label: "Warrior — Hollow Tongue Hunter", strikes: 3, armor: 5, miraculous: 6, predator: 2, abilities: `Polearm Expert — Polearm attacks gain 1 Boon and extra reach. You can intercept an approaching enemy and make a free attack when one tries to leave; on a hit, it cannot move away.\n\nNimble — Gain an additional Boon when a Miraculous Save can be performed by jumping.\n\nJump — Leap out of reach until your next turn, then crash onto a Near or Far enemy. The landing automatically hits for a crit and counts as your movement and attack.\n\nLegendary — Against Hollow Tongues, gain a Boon to melee attacks, Armor Saves, and Miraculous Saves; add +2 Boons to the party Predator Roll.` },
+  hollowTongueHunter: { label: "Warrior — Hollow Hunter", strikes: 3, armor: 5, miraculous: 5, predator: 2, abilities: `Polearm Expert — Polearm attacks gain 1 Boon and extra reach. You can intercept an approaching enemy and make a free attack when one tries to leave; on a hit, it cannot move away.\n\nNimble — Gain an additional Boon when a Miraculous Save can be performed by jumping.\n\nJump — Leap out of reach until your next turn, then crash onto a Near or Far enemy. The landing automatically hits for a crit and counts as your movement and attack.\n\nLegendary — When fighting The Hollow, gain a Boon to melee attacks, Armor Saves and Miraculous Saves; add two Boons to the party Predator Roll.\n\nMade for This — When fighting The Hollow, retain access to your Predator Ability regardless of the Predator Roll.` },
   scholar: { label: "Student — Scholar", strikes: 3, armor: 6, miraculous: 5, predator: 1, abilities: `Tactician — You may use Karma on the Predator Roll, but must use your own Predator Rating for it.\n\nWhisper Stone Enthusiast — Identify Whisper Stones immediately.\n\nCollector — Start with 3 random Whisper Stones and gain a random one when visiting a Tier 2 or Tier 3 Safe Zone.\n\nI Read the Manual — When using a Whisper Stone, roll 1d6. On a 6 it is not consumed.` },
-  priest: { label: "Student — Priest", strikes: 3, armor: 6, miraculous: 4, predator: 2, abilities: `I Believe in Miracles — You may perform Miracles using the core EZD6 rules.\n\nEssential Tools of the Faith — You have 2 special Whisper Stones that recharge each night with random effects. When revealed, you may reroll the effect once and keep the preferred result.\n\nFear No Evil — Gain +2 Boons to your Predator Roll against Hollow Tongues.\n\nRighteous Fury — You may always use Karma against a Hollow Tongue regardless of the Predator Roll.` },
-  corrupted: { label: "Student — Corrupted", strikes: 5, armor: 6, miraculous: 6, predator: 5, abilities: `A Deal Made — Begin with one Corrupted Whisper Stone power as part of your nature, but you cannot choose Inclinations.\n\nJust a Little More — You may spend Hero Dice to reroll 1s when using your Corrupted Whisper Stone, including multiple Hero Dice.\n\nNot the Same Critter — Consumables, healing, and temporary Strikes do not affect you. At the beginning of each day, roll 2d6, keep the lowest, and heal that many Strikes.\n\nDancing with the Devil — You may use Corrupted Whisper Stone casting for Armor and Miraculous Saves.\n\nOne With the Stone — Strike loss from Corrupted Whisper Stone casting is normal rather than permanent, but you still gain Flaws.\n\nA Deal Kept — At 0 Strikes, you become a Hollow Tongue and are no longer under player control.` },
-  mossMedic: { label: "Healer — Moss Medic", strikes: 3, armor: 6, miraculous: 5, predator: 1, abilities: `Bag of Moss — 6 uses; with downtime between scenes, spend 1 use to heal 1 Strike. Refill at any Safe Zone.\n\nRegrowth — Each morning roll 1d6 and refill that many uses, to a maximum of 6.\n\nAbsorption — Spend 1 use to treat Poison at any stage. The effects remain for the day, but the target wakes cured next morning.\n\nPrayer — Once per day roll 1d6; on anything but 1, heal yourself and all allies in the scene for 1 Strike. Hero Dice may be used.\n\nEdible Healing — If at least half the kit remains, you can feed the party for a night when Supplies are exhausted.` },
+  priest: { label: "Student — Priest", strikes: 3, armor: 6, miraculous: 4, predator: 2, abilities: `I Believe in Miracles — You may perform Miracles using the core EZD6 rules.\n\nEssential Tools of the Faith — You have 2 special Whisper Stones that recharge each night with random effects. When revealed, you may reroll the effect once and keep the preferred result.\n\nFear No Evil — Gain +2 Boons to your Predator Roll against Hollow Tongues.\n\nRighteous Fury — When fighting The Hollow, you may use Karma regardless of the Predator Roll.` },
+  corrupted: { label: "Student — Corrupted", strikes: 5, armor: 6, miraculous: 6, predator: 5, abilities: `A Deal Made — Begin with one Corrupted Whisper Stone power as part of your nature.\n\nJust a Little More — You may spend Hero Dice to reroll 1s when using your Corrupted Whisper Stone, including multiple Hero Dice.\n\nNot the Same Critter — Consumables, healing, and temporary Strikes do not affect you. At the beginning of each day, roll 2d6, keep the lowest, and heal that many Strikes.\n\nDancing with the Devil — You may use Corrupted Whisper Stone casting for Armor and Miraculous Saves.\n\nOne With the Stone — Strike loss from Corrupted Whisper Stone casting is normal rather than permanent, but you still gain Flaws.\n\nA Deal Kept — At 0 Strikes, you become a Hollow Tongue and are no longer under player control.` },
+  mossMedic: { label: "Healer — Moss Medic", strikes: 3, armor: 6, miraculous: 5, predator: 1, abilities: `Bag of Moss — 6 uses; with downtime between scenes, spend 1 use to heal 1 Strike. Refill at any Safe Zone.\n\nRegrowth — Each morning roll 1d6 and refill that many uses, to a maximum of 6.\n\nAbsorption — Spend 1 use to treat Poison at any stage. The effects remain for the day, but the target wakes cured next morning.\n\nPrayer — Once per day roll 1d6; on anything but 1, heal yourself and all allies in the scene for 1 Strike. Hero Dice may be used.\n\nEdible Healing — Spend three Moss uses to feed the party for one night when Supplies are exhausted.` },
   combatMedic: { label: "Healer — Combat Medic", strikes: 3, armor: 6, miraculous: 6, predator: 1, abilities: `Med Kit — 6 uses, each healing 1 Strike. With a few minutes between scenes, heal as often as you have uses. Refill at Tier 2 or 3 Safe Zones.\n\nRapid Bandage — In combat, heal 1 Strike each round by using your attack action and 1 kit use.\n\nAntidote — Outside combat, cure Poison by healing the afflicted critter to full; if already full, this costs 1 kit use.\n\nSurprise Supplies — Once per enemy, trade a confirmed crit for +1 Med Kit use instead of extra damage.` },
-  harvester: { label: "Healer — Harvester", strikes: 3, armor: 6, miraculous: 5, predator: 3, abilities: `Poison Kit — 6 uses. As a free action, coat a weapon for one hit; choose to inflict a Bane to all enemy actions or deal +1 Strike. Ranged misses consume the use.\n\nTools of the Trade — After encounters, harvest parts for +2 Boons to offense or defense. Harvested tools break if any die rolls 1, though the action can still succeed.\n\nBlood for Blood — Consume a harvest to heal 1 Strike for yourself or an ally.\n\nYou Don't Need That Anymore — After defeating a poison-capable enemy, consume the harvest and roll 2d6 keep lowest to refill the Poison Kit by that amount.\n\nPoison Removal — After a failed Poison Save outside combat, you may make another Poison Save for the target. Poison is removed either way and you gain +1 kit use; on failure, the target also loses 1 Strike.\n\nQuestionable Ethics — Predator Rating against other Critters is increased by 2.` },
+  harvester: { label: "Healer — Harvester", strikes: 3, armor: 6, miraculous: 5, predator: 3, abilities: `Poison Kit — 6 uses. As a free action, coat a weapon for one hit; choose to inflict a Bane to all enemy actions or deal +1 Strike. Ranged misses consume the use.\n\nTools of the Trade — After encounters, harvest parts for +2 Boons to offense or defense. Harvested tools break if any die rolls 1, though the action can still succeed.\n\nBlood for Blood — Consume a harvest to heal 1 Strike for yourself or an ally.\n\nYou Don't Need That Anymore — After defeating a poison-capable enemy, consume the harvest and roll 2d6 keep lowest to refill the Poison Kit by that amount.\n\nPoison Removal — Outside combat, after the target fails a Poison Save, make your own Poison Save on their behalf (including yourself). Poison is removed either way and you gain +1 kit use; on failure, the target also loses 1 Strike.\n\nQuestionable Ethics — Your Predator Rating rolls with two Boons against other Critters.` },
   reptileRider: { label: "Wanderer — Reptile Rider", strikes: 3, armor: 5, miraculous: 5, predator: 2, abilities: `Trusted Companion — You have a rideable reptile with 3 Strikes. It shares your attack action and rolls reptile actions, including bites, with a Boon. Choose a special reptile ability with the RR.\n\nRanger Training — Boon to ranged attacks.\n\nMounted Calvary — While mounted and shooting, crit and crit-confirm on 5+.\n\nScary Scales — While mounted, add 1 Boon to the party Predator Rating.\n\nSaddle Bags — Each Safe Zone provides 2 additional Supplies for the journey.\n\nEvasive Maneuvers — While mounted, once per round reroll a 1 on an Armor Save without a Hero Die.\n\nBonded — When dismounted, your reptile uses your Armor and Miraculous Save ratings. You both move independently, but only one of you takes the attack action.` },
   swarmMaster: { label: "Wanderer — Swarm Master", strikes: 4, armor: 5, miraculous: 5, predator: 2, abilities: `Scrappy — Boon to melee attacks using your bare paws.\n\nThe Swarm — Control a swarm of small bugs. It has no actions, Strikes, or Armor of its own and works in tandem with you.\n\nBug-Fu — Make one extra melee attack in combat; it only hits on 6 and may confirm crits.\n\nFist of Fury — Once per combat roll 3d6 as three separate attacks. Each successful die deals 1 Strike; Karma and crit confirmation apply to each die individually.\n\nSwarm Strike — Send the swarm as a normal ranged attack: 1d6, cannot crit.\n\nTandem Troubles — Armor Saves have a Bane against cleaving and area attacks.` },
-  frogTosser: { label: "Wanderer — Frog Tosser", strikes: 3, armor: 5, miraculous: 5, predator: 2, abilities: `Traveler — Choose a Boon to either melee or ranged attacks.\n\nFrog Friend — You have a pet frog that understands basic commands.\n\nThe Way of the Frog — Gain an extra Inclination or one Boon of your choice; explain how the frog grants it.\n\nPester — Throw your frog onto an enemy without using your attack action; while it stays there, that enemy attacks you with a Bane.\n\nExpose — Throw your frog onto an enemy without using your attack action; your crits and crit confirms against that target become 5+.\n\nSacrifice — After you or an ally fails an Armor Save, your frog may take the blow and deal 1 Strike to the attacker; the frog is knocked out for the rest of the scene.` }
+  frogTosser: { label: "Wanderer — Frog Tosser", strikes: 3, armor: 5, miraculous: 5, predator: 2, abilities: `Traveler — Choose a Boon to either melee or ranged attacks.\n\nFrog Friend — You have a pet frog that understands basic commands.\n\nThe Way of the Frog — Gain an extra Inclination or one Boon of your choice; explain how the frog grants it.\n\nPester — Attach the frog to a single enemy without using your attack action; only its attacks against you gain a Bane. Cannot combine with Expose.\n\nExpose — Attach the frog to an enemy without using your attack action; only your attacks against that target crit and confirm on 5+. Cannot combine with Pester.\n\nSacrifice — After you or an ally fails an Armor Save, your frog may take the blow and deal 1 Strike to the attacker; the frog is knocked out for the rest of the scene.` }
 };
 
 const INCLINATIONS = {
@@ -1668,7 +1684,7 @@ Hooks.once("init", () => {
         context.inclination2Rules = INCLINATIONS[this.actor.system.inclination2]?.rules ?? "";
         context.inclination3Rules = INCLINATIONS[this.actor.system.inclination3]?.rules ?? "";
         context.predatorAbilityRules = PREDATOR_ABILITIES[this.actor.system.predatorAbility]?.rules ?? "";
-        context.inclinationsDisabled = this.actor.system.path === "corrupted";
+        context.inclinationsDisabled = false;
         const effects = this.actor.system.supplyEffects ?? {};
         const effectLabels = [];
         if (Number(effects.starving ?? 0) > 0) effectLabels.push(`Starving x${Number(effects.starving)}: maximum Strikes reduced by ${Number(effects.starving)}`);
@@ -2006,16 +2022,11 @@ Hooks.once("init", () => {
       if (kind === "species") updates["system.species"] = choice;
       if (kind === "path") {
         updates["system.path"] = choice;
-        if (choice === "corrupted") {
-          updates["system.inclination1"] = "";
-          updates["system.inclination2"] = "";
-          updates["system.inclination3"] = "";
-        }
       }
 
       // Recalculate displayed combat stats from Path + Species + numerical Inclination modifiers.
-      const inc1 = choice === "corrupted" && kind === "path" ? "" : this.actor.system.inclination1;
-      const inc2 = choice === "corrupted" && kind === "path" ? "" : this.actor.system.inclination2;
+      const inc1 = this.actor.system.inclination1;
+      const inc2 = this.actor.system.inclination2;
       const derived = this._derivedStatsFor({speciesKey: currentSpecies, pathKey: currentPath, inclination1: inc1, inclination2: inc2});
       updates["system.strikes.max"] = derived.maxStrikes;
       updates["system.strikes.value"] = derived.maxStrikes;
@@ -2134,6 +2145,8 @@ Hooks.once("init", () => {
         if (uses <= 0) return ui.notifications.warn("The Bag of Moss is empty.");
         const target = this._mossMedicTarget();
         if (!target) return;
+        if (target.system.poisonDead) return ui.notifications.warn("Absorption cannot revive a deceased Adventurer.");
+        if (target.system.poisonCurePending) return ui.notifications.warn("This Adventurer already has an Absorption cure pending.");
         const poisoned = Boolean(target.system.poisonActive) || Number(target.system.poisonMarks ?? 0) > 0;
         if (!poisoned) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
         await target.update({"system.poisonCurePending":true});
@@ -2168,10 +2181,14 @@ Hooks.once("init", () => {
       }
 
       if (action === "edible") {
-        if (uses < 3) return ui.notifications.warn("Edible Healing requires at least half of the 6-use Moss kit (3+ uses).");
+        if (uses < 3) return ui.notifications.warn("Edible Healing costs 3 Moss uses.");
         const party = game.actors?.find(a => a.type === "party");
-        if (party && Number(party.system.supplies?.value ?? 0) > 0) return ui.notifications.warn("The party still has Supplies. Edible Healing is for a night when Supplies are exhausted.");
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}), content:mossCard("Edible Healing", `<p><strong>${this.actor.name}</strong> has at least half of the Moss kit remaining (${uses}/6) and can feed the party for the night while Supplies are exhausted.</p><p><small>The rules do not specify that Moss uses are spent for this ability, so the system does not consume the kit automatically.</small></p>`, "success")});
+        if (!party) return ui.notifications.warn("Create a Party Actor first.");
+        if (Number(party.system.supplies?.value ?? 0) > 0) return ui.notifications.warn("Edible Healing is for a night when Supplies are exhausted.");
+        if (this._playerAdventurers().some(a => a.system.mossEdibleHealingPending)) return ui.notifications.warn("The party already has a Moss meal prepared for tonight.");
+        await this.actor.update({"system.mossBagUses":uses-3,"system.mossEdibleHealingPending":true});
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Edible Healing","<p>Spent 3 Moss uses to feed the party tonight. Use Night Without Supplies on the Party sheet to resolve the night's rest without rolling a shortage penalty.</p>","success")});
+        return this.render(false);
       }
     }
 
@@ -2704,9 +2721,6 @@ Hooks.once("init", () => {
         if (!targetToken) return;
         await this._clearFrogAttachment({setReady:false});
         const target = targetToken.actor;
-        if (action === "pester") {
-          await target.update({"system.frogPesterOwnerUuid":this.actor.uuid,"system.frogPesterOwnerName":this.actor.name});
-        }
         await this.actor.update({"system.frogStatus":"onTarget","system.frogMode":action,"system.frogTargetUuid":target.uuid,"system.frogTargetName":target.name});
         const body = action === "pester"
           ? `<p><strong>${this.actor.name}</strong> sends their frog onto <strong>${target.name}</strong>.</p><p>While the frog remains there, ${target.name}'s attacks against ${this.actor.name} suffer <strong>1 Bane</strong>.</p><p><small>For automatic enemy attack handling, target ${this.actor.name}'s token before rolling the enemy's attack.</small></p>`
@@ -2818,7 +2832,8 @@ Hooks.once("init", () => {
         const target=this._harvesterAdventurerTarget();
         if (!target) return;
         if (!target.system.poisonActive && Number(target.system.poisonMarks??0)<=0) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
-        const tn=Math.max(2,Math.min(6,Number(target.system.miraculousSave??6)));
+        if (target.system.poisonDead) return ui.notifications.warn("Poison Removal cannot revive a deceased Adventurer.");
+        const tn=Math.max(2,Math.min(6,Number(this.actor.system.miraculousSave??6)));
         const roll=await (new Roll("1d6")).evaluate();
         const die=Number(roll.total);
         const success=die===6 || (die!==1 && die>=tn);
@@ -2869,7 +2884,7 @@ Hooks.once("init", () => {
       if (s.path === "shieldBearer") {
         if (action === "new-shield") {
           await this.actor.update({"system.shieldIntact":true});
-          await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Shield Ready",`<p><strong>${this.actor.name}</strong> has a shield again. Extra Defense and Shield Expertise are active.</p>`,"success")});
+          await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Shield Ready",`<p><strong>${this.actor.name}</strong> has a shield again. Extra Defense, Shield Expertise and Staying Alive are active.</p>`,"success")});
           return this.render(false);
         }
         if (action === "shield-expertise") {
@@ -2890,13 +2905,9 @@ Hooks.once("init", () => {
           await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Intercept",`<p><strong>${this.actor.name}</strong> ${ally?`intercepts the attack on <strong>${ally.name}</strong>`:"intercepts an adjacent ally's attack"}. ${out?.success?"The Armor Save succeeds.":"The Armor Save fails."}</p><p><small>Karma may be spent on this save as normal; adjust Karma manually if used.</small></p>`,out?.success?"success":"danger")});
           return out;
         }
-        if (action === "defensive-hero") {
-          if (this._heroDiceBlocked(this.actor)) return ui.notifications.warn("Hero Dice cannot be used right now.");
-          const hero = Number(s.heroDice ?? 0); if (hero < 1) return ui.notifications.warn("No Hero Dice available.");
-          const roll = await (new Roll("2d6kh1")).evaluate();
-          await this.actor.update({"system.heroDice":hero-1});
-          await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard("Staying Alive — Defensive Hero Die",`<p>Spend 1 Hero Die. Because this reroll aids a defensive maneuver, it rolls with a Boon: <strong>2d6 keep highest</strong>.</p>`,"success")});
-          return this.render(false);
+        if (action === "shield-miraculous") {
+          if (s.shieldIntact === false) return ui.notifications.warn("Staying Alive requires an intact shield.");
+          return this._rollMiraculousSave(true);
         }
         if (action === "not-today-break" || action === "not-today-karma") {
           if (s.shieldNotTodayUsed) return ui.notifications.warn("Not Today! has already been used this scene.");
@@ -2908,7 +2919,7 @@ Hooks.once("init", () => {
             await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round and spends <strong>5 Karma</strong> to keep the shield intact.</p><p><small>Ignore attack damage to the protected character for this round. Area/cleave absorption still requires narrative approval.</small></p>`,"success")});
           } else {
             await this.actor.update({"system.shieldIntact":false,"system.shieldNotTodayUsed":true});
-            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round. The shield is <strong>destroyed</strong>.</p><p>All absorbed damage is reflected to the attacker. Track the absorbed amount during the round and apply it to the attacker when the protection ends.</p><p><small>Extra Defense and Shield Expertise are inactive until a new shield is found.</small></p>`,"danger")});
+            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round. The shield is <strong>destroyed</strong>.</p><p>All absorbed damage is reflected to the attacker. Track the absorbed amount during the round and apply it to the attacker when the protection ends.</p><p><small>Extra Defense, Shield Expertise and Staying Alive are inactive until a new shield is found.</small></p>`,"danger")});
           }
           return this.render(false);
         }
@@ -2928,11 +2939,11 @@ Hooks.once("init", () => {
       if (s.path === "hollowTongueHunter") {
         if (action === "nimble") {
           let boons=1; const notes=["Nimble: +1 Boon because the Miraculous Save is performed with a jumping action"];
-          if (this._activeHollowThreats().hollowTongue) { boons+=1; notes.push("Legendary: +1 Boon against Hollow Tongues"); }
+          if (mossFightingHollow()) { boons+=1; notes.push("Legendary: +1 Boon against The Hollow"); }
           return this._rollTargetPool("Nimble — Jumping Miraculous Save",Number(s.miraculousSave??6),boons,0,notes);
         }
         if (action === "jump") {
-          if (s.hunterAirborne) return ui.notifications.warn("The Hollow Tongue Hunter is already airborne. Use Crash Down on the next turn.");
+          if (s.hunterAirborne) return ui.notifications.warn("The Hollow Hunter is already airborne. Use Crash Down on the next turn.");
           await this.actor.update({"system.hunterAirborne":true});
           await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Jump",`<p><strong>${this.actor.name}</strong> leaps high into the air and is out of reach until their next turn.</p><p>On the next turn, use <strong>Crash Down</strong> on a Near or Far enemy. The landing counts as movement and attack and automatically hits for a crit.</p>`,"success")});
           return this.render(false);
@@ -2995,15 +3006,19 @@ Hooks.once("init", () => {
       if (action !== "roll") return;
 
       const attack = attacks[index];
-      const dice = Math.max(1, Math.min(20, Number(attack.dice ?? 1)));
-      const formula = dice > 1 ? `${dice}d6kh1` : "1d6";
+      const baseDice = Math.max(1, Math.min(20, Number(attack.dice ?? 1)));
+      const defenders = Array.from(game.user?.targets ?? []).filter(t => t.actor?.type === "adventurer");
+      const pester = !attack.contested && defenders.length === 1 && mossPesterApplies(this.actor, defenders[0].actor);
+      const dice = pester ? (baseDice > 1 ? baseDice - 1 : 2) : baseDice;
+      const keepLow = pester && baseDice === 1;
+      const formula = dice > 1 ? `${dice}d6${keepLow ? "kl1" : "kh1"}` : "1d6";
       const roll = await (new Roll(formula)).evaluate();
       const results = roll.dice[0]?.results?.map(r => Number(r.result)) ?? [Number(roll.total ?? 0)];
-      const kept = Math.max(...results);
+      const kept = keepLow ? Math.min(...results) : Math.max(...results);
       const attackName = String(attack.name || "Attack");
       const poolText = results.length > 1 ? `${results.join(", ")} → kept <strong>${kept}</strong>` : `<strong>${kept}</strong>`;
 
-      let body = `<p>${dice}d6 keep highest: ${poolText}</p>`;
+      let body = `<p>${dice}d6 keep ${keepLow ? "lowest" : "highest"}: ${poolText}</p>${pester ? "<p>Pester: +1 Bane against the Frog Tosser.</p>" : ""}`;
       if (attack.contested) {
         const contestButton = `<button type="button" class="moss-npc-contest-button" data-npc-name="${foundry.utils.escapeHTML(this.actor.name)}" data-attack-name="${foundry.utils.escapeHTML(attackName)}" data-npc-result="${kept}">Contest Roll</button>`;
         body += `<p><strong>Contested:</strong> a player may respond below.</p>${contestButton}`;
@@ -3056,7 +3071,7 @@ Hooks.once("init", () => {
       if (s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
       if (s.path === "frogTosser" && s.frogWayChoice === "boon" && s.frogWayBoon === "armor") { boons += 1; notes.push("The Way of the Frog: chosen Armor Save Boon"); }
       if (s.path === "shieldBearer" && s.shieldIntact !== false) { boons += 1; notes.push("Extra Defense: shield grants +1 Boon"); }
-      if (s.path === "hollowTongueHunter" && this._activeHollowThreats().hollowTongue) { boons += 1; notes.push("Legendary: +1 Boon against Hollow Tongues"); }
+      if (s.path === "hollowTongueHunter" && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon against The Hollow"); }
       const scarredArmorBoon = this._scarredBoonCount("armor");
       if (scarredArmorBoon) { boons += scarredArmorBoon; notes.push(`Scarred: +${scarredArmorBoon} Armor Save Boon${scarredArmorBoon===1?"":"s"}`); }
 
@@ -3091,7 +3106,7 @@ Hooks.once("init", () => {
       }
 
       // Shield Bearer retaliation on a natural kept 6. Use the exact attacking token when possible.
-      if (blocked && kept === 6 && s.path === "shieldBearer" && s.shieldIntact !== false && attackerTokenUuid) {
+      if (blocked && kept === 6 && s.path === "shieldBearer" && s.shieldIntact !== false && attackerTokenUuid && await mossConfirmShieldRetaliation()) {
         await mossRequestStrikeDamage(attackerTokenUuid, 1);
         notes.push("Extra Defense: 1 Strike returned to attacker");
       }
@@ -3141,19 +3156,18 @@ Hooks.once("init", () => {
         if (this.actor.type === "adventurer" && s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
         if (this.actor.type === "adventurer" && s.path === "frogTosser" && s.frogWayChoice === "boon" && s.frogWayBoon === "armor") { boons += 1; notes.push("The Way of the Frog: chosen Armor Save Boon"); }
         if (this.actor.type === "adventurer" && s.path === "shieldBearer" && s.shieldIntact !== false) { boons += 1; notes.push("Extra Defense: shield grants +1 Boon"); }
-        if (this.actor.type === "adventurer" && s.path === "hollowTongueHunter" && this._activeHollowThreats().hollowTongue) { boons += 1; notes.push("Legendary: +1 Boon against Hollow Tongues"); }
+        if (this.actor.type === "adventurer" && s.path === "hollowTongueHunter" && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon against The Hollow"); }
         const scarredArmorBoon = this.actor.type === "adventurer" ? this._scarredBoonCount("armor") : 0;
         if (scarredArmorBoon) { boons += scarredArmorBoon; notes.push(`Scarred: +${scarredArmorBoon} Armor Save Boon${scarredArmorBoon===1?"":"s"}`); }
         let outcome = await this._rollTargetPool("Armor Save", Number(s.armorSave ?? 6), boons, 0, notes, false);
         if (outcome?.success && Number(outcome.result) === 6 && this.actor.type === "adventurer" && s.path === "shieldBearer" && s.shieldIntact !== false) {
           const enemyTargets = Array.from(game.user?.targets ?? []).filter(t => t.actor?.type === "enemy");
-          if (enemyTargets.length === 1) {
+          if (enemyTargets.length === 1 && await mossConfirmShieldRetaliation()) {
             const enemy = enemyTargets[0].actor;
-            const current = Number(enemy.system.strikes?.value ?? 0);
-            await enemy.update({"system.strikes.value":Math.max(0,current-1)});
+            await mossRequestStrikeDamage(mossTokenUuidFromTarget(enemyTargets[0]), 1);
             await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Extra Defense",`<p><strong>${this.actor.name}</strong> rolls a 6 on the Armor Save. The shield punishes <strong>${enemy.name}</strong> for <strong>1 Strike</strong>.</p>`,"success")});
-          } else {
-            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Extra Defense",`<p><strong>${this.actor.name}</strong> rolls a 6 on the Armor Save. Extra Defense deals <strong>1 Strike</strong> to the attacker. Target exactly one enemy before the save for automatic damage.</p>`,"success")});
+          } else if (enemyTargets.length !== 1) {
+            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Extra Defense",`<p><strong>${this.actor.name}</strong> rolls a 6 on the Armor Save. If the attacker was in melee range, Extra Defense deals <strong>1 Strike</strong>. Apply it manually or target exactly one enemy before the save.</p>`,"success")});
           }
         }
         if (this.actor.type === "adventurer" && s.path === "reptileRider" && s.reptileMounted && Number(outcome?.result) === 1 && game.combat?.started) {
@@ -3174,9 +3188,16 @@ Hooks.once("init", () => {
         }
         return outcome;
       }
-      if (kind === "miraculous") {
-        let boons = 0;
-        const notes = [];
+      if (kind === "miraculous") return this._rollMiraculousSave(false);
+      if (kind === "poison") return this._rollPoisonSave();
+      if (kind === "predator") return this._rollCheck("Predator Roll", Number(s.predatorDice ?? 1), "high");
+      if (kind === "forage") return this._rollForage(event.currentTarget.dataset.rollMode || "normal");
+    }
+
+    async _rollMiraculousSave(shieldAssisted = false) {
+      const s = this.actor.system;
+        let boons = shieldAssisted ? 1 : 0;
+        const notes = shieldAssisted ? ["Staying Alive: shield-assisted Miraculous Save"] : [];
         const incs = this._activeInclinations();
         const sammiches = this._activeSammichPresets();
         if (this.actor.type === "adventurer" && s.species === "hare") { boons += 1; notes.push("Lucky Rabbit Feet: +1 Boon"); }
@@ -3184,14 +3205,10 @@ Hooks.once("init", () => {
         if (this.actor.type === "adventurer" && sammiches.includes("champion")) { boons += 1; notes.push("Champion Sammich: +1 Boon"); }
         if (this.actor.type === "adventurer" && s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
         if (this.actor.type === "adventurer" && s.path === "frogTosser" && s.frogWayChoice === "boon" && s.frogWayBoon === "miraculous") { boons += 1; notes.push("The Way of the Frog: chosen Miraculous Save Boon"); }
-        if (this.actor.type === "adventurer" && s.path === "hollowTongueHunter" && this._activeHollowThreats().hollowTongue) { boons += 1; notes.push("Legendary: +1 Boon against Hollow Tongues"); }
+        if (this.actor.type === "adventurer" && s.path === "hollowTongueHunter" && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon against The Hollow"); }
         const scarredMiraculousBoon = this.actor.type === "adventurer" ? this._scarredBoonCount("miraculous") : 0;
         if (scarredMiraculousBoon) { boons += scarredMiraculousBoon; notes.push(`Scarred: +${scarredMiraculousBoon} Miraculous Save Boon${scarredMiraculousBoon===1?"":"s"}`); }
         return this._rollTargetPool("Miraculous Save", Number(s.miraculousSave ?? 6), boons, 0, notes);
-      }
-      if (kind === "poison") return this._rollPoisonSave();
-      if (kind === "predator") return this._rollCheck("Predator Roll", Number(s.predatorDice ?? 1), "high");
-      if (kind === "forage") return this._rollForage(event.currentTarget.dataset.rollMode || "normal");
     }
 
     async _onAttack(event) {
@@ -3223,54 +3240,8 @@ Hooks.once("init", () => {
       if (damageTargetToken.actor?.type === "adventurer" && this._activeInclinations(damageTargetToken.actor).includes("combatTested") && Number(damageTargetToken.actor.system?.toHit ?? 3) < 4) notes.push("Combat Tested: effective To Hit 4+");
       if (isSwarmStrike) notes.push("Swarm Strike: ranged attack using the swarm; ignores No Ammo and cannot crit");
       if (this.actor.type === "enemy" && s.harvesterPoisonBane) { banes += 1; notes.push("Harvester Poison: +1 Bane to all actions"); }
-      if (this.actor.type === "enemy") {
-        // Resolve Pester from the Frog Tosser's own state instead of trusting a flag on the
-        // enemy Actor. This is important for unlinked/synthetic tokens: Pester may have been
-        // applied to a scene Token Actor while the attack is rolled from the base Enemy Actor
-        // (or vice versa). Matching both sides by UUID and underlying actorId keeps them in sync.
-        const identityKeys = (actor, tokenDoc = null) => {
-          const keys = new Set();
-          const add = v => { if (v) keys.add(String(v)); };
-          add(actor?.uuid);
-          add(actor?.id);
-          add(actor?._source?._id);
-          add(actor?.token?.id);
-          add(actor?.token?.actorId);
-          add(actor?.token?.document?.id);
-          add(actor?.token?.document?.actorId);
-          add(tokenDoc?.id);
-          add(tokenDoc?.actorId);
-          return keys;
-        };
-        const overlaps = (a, b) => Array.from(a).some(k => b.has(k));
-        const attackingEnemyKeys = identityKeys(this.actor, this.actor?.token?.document ?? this.actor?.token ?? null);
-        const targetedTokens = Array.from(game.user?.targets ?? []);
-
-        const frogTossers = [];
-        const addFrogTosser = actor => {
-          if (!actor || actor.type !== "adventurer" || actor.system?.path !== "frogTosser") return;
-          if (actor.system?.frogMode !== "pester" || actor.system?.frogStatus === "knockedOut" || !actor.system?.frogTargetUuid) return;
-          if (!frogTossers.some(a => a.uuid === actor.uuid)) frogTossers.push(actor);
-        };
-        for (const actor of game.actors ?? []) addFrogTosser(actor);
-        for (const tokenDoc of canvas?.scene?.tokens ?? []) addFrogTosser(tokenDoc.actor);
-        for (const combatant of game.combat?.combatants ?? []) addFrogTosser(combatant.actor);
-
-        for (const frogTosser of frogTossers) {
-          let pesterTarget = null;
-          try { pesterTarget = await fromUuid(frogTosser.system.frogTargetUuid); }
-          catch (err) { console.warn("Moss & Stone | Could not resolve Pester enemy target", err); }
-          const pesterTargetKeys = identityKeys(pesterTarget, pesterTarget?.token?.document ?? pesterTarget?.token ?? null);
-          if (!overlaps(attackingEnemyKeys, pesterTargetKeys)) continue;
-
-          const ownerKeys = identityKeys(frogTosser, frogTosser?.token?.document ?? frogTosser?.token ?? null);
-          const attackingOwner = targetedTokens.some(t => overlaps(ownerKeys, identityKeys(t.actor, t.document)));
-          if (!attackingOwner) continue;
-
-          banes += 1;
-          notes.push(`Pester: +1 Bane attacking ${frogTosser.name || "the Frog Tosser"}`);
-          break;
-        }
+      if (this.actor.type === "enemy" && mossPesterApplies(this.actor, damageTargetToken.actor)) {
+        banes += 1; notes.push("Pester: +1 Bane against the Frog Tosser");
       }
       const sammiches = this._activeSammichPresets();
       if (this.actor.type === "adventurer" && s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
@@ -3282,9 +3253,8 @@ Hooks.once("init", () => {
         if (isRanged && incs.includes("rangedTraining")) { trainedBoon = true; notes.push("Ranged Training"); }
         if (s.path === "barbarian" && style === "largeMelee") { trainedBoon = true; notes.push("Everything is a Weapon"); }
         if (s.path === "hollowTongueHunter" && style === "polearm") { trainedBoon = true; notes.push("Polearm Expert"); }
-        if (s.path === "hollowTongueHunter" && isMelee && this._activeHollowThreats().hollowTongue) { boons += 1; notes.push("Legendary: +1 Boon to melee attacks against Hollow Tongues"); }
+        if (s.path === "hollowTongueHunter" && isMelee && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon to melee attacks against The Hollow"); }
         if (s.path === "reptileRider" && isRanged) { trainedBoon = true; notes.push("Ranger Training"); }
-        if (s.species === "mole" && style === "natural") { trainedBoon = true; notes.push("Big Claws"); }
         if (s.path === "swarmMaster" && style === "natural") { trainedBoon = true; notes.push("Scrappy"); }
         if (s.path === "frogTosser" && ((s.frogTraveler === "melee" && isMelee) || (s.frogTraveler === "ranged" && isRanged))) { trainedBoon = true; notes.push(`Traveler: Boon to ${s.frogTraveler} attacks`); }
         if (s.path === "frogTosser" && s.frogWayChoice === "boon" && ((s.frogWayBoon === "melee" && isMelee) || (s.frogWayBoon === "ranged" && isRanged))) { trainedBoon = true; notes.push("The Way of the Frog: chosen attack Boon"); }
@@ -3794,8 +3764,11 @@ Hooks.once("init", () => {
       if (fearNoEvil) pcDice += fearNoEvil;
       const mountedRiders = adventurerCombatants.filter(c => c.actor?.system?.path === "reptileRider" && Boolean(c.actor.system.reptileMounted)).length;
       if (mountedRiders) pcDice += mountedRiders;
-      const legendaryHunters = hollowTongueEncounter ? adventurerCombatants.filter(c => c.actor?.system?.path === "hollowTongueHunter").length : 0;
+      const hollowEncounter = enemyCombatants.some(c => mossIsHollow(c.actor));
+      const legendaryHunters = hollowEncounter ? adventurerCombatants.filter(c => c.actor?.system?.path === "hollowTongueHunter").length : 0;
       if (legendaryHunters) pcDice += legendaryHunters * 2;
+      const questionableEthics = bestPC.system.path === "harvester" && bestEnemy.system.isCritter === true ? 2 : 0;
+      if (questionableEthics) pcDice += questionableEthics;
       const enemyDice = Math.max(1, Number(bestEnemy.system.predatorDice ?? 1));
       const pcRoll = await (new Roll(`${pcDice}d6`)).evaluate();
       const enemyRoll = await (new Roll(`${enemyDice}d6`)).evaluate();
@@ -3826,12 +3799,12 @@ Hooks.once("init", () => {
         let karmaAvailable = state !== "loss";
         if (incs.includes("scarred")) karmaAvailable = false;
         if (hollows.hollowTongue && sourceActor.system.path !== "priest") karmaAvailable = false;
-        if (hollows.hollowTongue && sourceActor.system.path === "priest") karmaAvailable = true;
+        if (hollowEncounter && sourceActor.system.path === "priest" && !incs.includes("scarred")) karmaAvailable = true;
 
         const baseUpdate = {
           "system.predatorState": state,
           "system.karmaAvailable": karmaAvailable,
-          "system.predatorAbilityActive": state === "win",
+          "system.predatorAbilityActive": state === "win" || (hollowEncounter && sourceActor.system.path === "hollowTongueHunter"),
           "system.scholarTacticianPrimed": false
         };
         if (state === "loss" && sourceActor.system.predatorAbility === "crouchingCritter") baseUpdate["system.crouchingCritterPrimed"] = true;
@@ -3853,9 +3826,9 @@ Hooks.once("init", () => {
       const tacticianNote = primedScholar ? `<p><strong>Tactician:</strong> ${bestPC.name} uses their own Predator Rating${tacticianSpent ? ` and spends ${tacticianSpent} Karma` : ""}.</p>` : "";
       const scaryScalesNote = mountedRiders ? `<p><strong>Scary Scales:</strong> ${mountedRiders} mounted Reptile Rider${mountedRiders===1?" adds":"s add"} ${mountedRiders} Boon${mountedRiders===1?"":"s"} to the party Predator roll.</p>` : "";
       const fearNoEvilNote = fearNoEvil ? `<p><strong>Fear No Evil:</strong> ${bestPC.name} is the Predator roller against a Hollow Tongue and gains +2 Boons.</p>` : "";
-      const legendaryNote = legendaryHunters ? `<p><strong>Legendary:</strong> ${legendaryHunters} Hollow Tongue Hunter${legendaryHunters===1?" adds":"s add"} <strong>${legendaryHunters*2} Boon${legendaryHunters*2===1?"":"s"}</strong> to the party Predator roll against Hollow Tongues.</p>` : "";
+      const legendaryNote = legendaryHunters ? `<p><strong>Legendary:</strong> ${legendaryHunters} Hollow Hunter${legendaryHunters===1?" adds":"s add"} <strong>${legendaryHunters*2} Boon${legendaryHunters*2===1?"":"s"}</strong> to the party Predator roll against The Hollow.</p>` : "";
       const scarredPredatorNote = scarredPredatorBoon ? `<p><strong>Scarred:</strong> ${bestPC.name} adds ${scarredPredatorBoon} chosen Predator Boon${scarredPredatorBoon===1?"":"s"}.</p>` : "";
-      const content = `<div class="moss-chat"><h3>Predator Round</h3><p><strong>${bestPC.name}</strong>: ${pcDice}d6 keep highest = <strong>${pcResult}</strong></p><p><strong>${bestEnemy.name}</strong>: ${enemyDice}d6 keep highest = <strong>${enemyResult}</strong></p>${tacticianNote}${scaryScalesNote}${fearNoEvilNote}${legendaryNote}${scarredPredatorNote}<p>${summary}</p>${hollowNote}<p><small>Adventurers always act first. The Predator Roll determines Karma and Predator Ability access, not initiative order. Anyone on the active side may act in any order; mark each combatant Done in the Combat Tracker.</small></p></div>`;
+      const content = `<div class="moss-chat"><h3>Predator Round</h3><p><strong>${bestPC.name}</strong>: ${pcDice}d6 keep highest = <strong>${pcResult}</strong></p><p><strong>${bestEnemy.name}</strong>: ${enemyDice}d6 keep highest = <strong>${enemyResult}</strong></p>${tacticianNote}${scaryScalesNote}${fearNoEvilNote}${legendaryNote}${scarredPredatorNote}${questionableEthics ? "<p><strong>Questionable Ethics:</strong> +2 Boons against the opposing Critter roller.</p>" : ""}<p>${summary}</p>${hollowEncounter ? "<p>Path exceptions: Hollow Hunters retain access to Predator Abilities; Priests retain Karma access unless Scarred.</p>" : ""}${hollowNote}<p><small>Adventurers always act first. The Predator Roll determines Karma and Predator Ability access, not initiative order. Anyone on the active side may act in any order; mark each combatant Done in the Combat Tracker.</small></p></div>`;
       await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor: this.actor}), content});
       await mossApplyCombatSideOrder(combat, state, pcResult, enemyResult);
       this.render(false);
@@ -3920,6 +3893,7 @@ Hooks.once("init", () => {
     async _advanceMossMedicDay(adventurers) {
       for (const a of adventurers) {
         const updates = {};
+        if (a.system.mossEdibleHealingPending) updates["system.mossEdibleHealingPending"] = false;
         if (a.system.poisonCurePending) {
           updates["system.poisonMarks"] = 0;
           updates["system.poisonActive"] = false;
@@ -4098,7 +4072,13 @@ Hooks.once("init", () => {
       const adventurers = this._playerAdventurers();
 
       await this._resolvePoisonSleep(adventurers);
+      const mossMeal = adventurers.some(a => a.system.mossEdibleHealingPending);
       await this._advanceMossMedicDay(adventurers);
+      if (mossMeal) {
+        for (const a of adventurers) if (!a.system.poisonDead && a.system.path === "corrupted") await this._recoverCorrupted(a);
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Edible Healing — Night Rest","<p>The prepared Moss meal feeds the party; no new Supply shortage penalty. Existing shortages remain until a Safe Zone. Ordinary Strike recovery from a Moss meal is left to the RR.</p>","success")});
+        return this.render(false);
+      }
 
       let existing = String(this.actor.system.supplyPenalties ?? "").split("\n").filter(Boolean);
       const labels = ["Starving","Fatigued","No Ammo","Damaged Equipment","Hollow","Broken Spirits"];
@@ -4501,7 +4481,7 @@ Hooks.once("init", () => {
 // opens/edits the same world Actor sheet. Enemies remain unlinked so multiple
 // copies can track their own Strikes and conditions independently.
 Hooks.on("preCreateActor", (actor) => {
-  if (actor.type === "adventurer") actor.updateSource({prototypeToken: {actorLink: true}, system: {toHit: 3}});
+  if (actor.type === "adventurer") actor.updateSource({prototypeToken: {actorLink: true}, system: {toHit: 3}, flags: {[SYSTEM_ID]:{v026HunterStats:true}}});
   if (actor.type === "enemy") actor.updateSource({prototypeToken: {actorLink: false}, system: {toHit: 3}});
 });
 
@@ -4537,6 +4517,21 @@ async function ensureToHitDefaults() {
     }
   }
   if (updates.length) await Promise.allSettled(updates);
+}
+
+async function ensureV026HunterStats() {
+  if (!game.user?.isGM) return;
+  const actors = [...(game.actors ?? [])];
+  for (const scene of game.scenes ?? []) for (const token of scene.tokens ?? []) {
+    const actor = token.actor;
+    if (actor && !actors.some(a => a.uuid === actor.uuid)) actors.push(actor);
+  }
+  for (const actor of actors) {
+    if (actor.type !== "adventurer" || actor.system.path !== "hollowTongueHunter" || actor.getFlag(SYSTEM_ID,"v026HunterStats")) continue;
+    const updates = {[`flags.${SYSTEM_ID}.v026HunterStats`]:true};
+    if (Number(actor.system.miraculousSave) === 6) updates["system.miraculousSave"] = 5;
+    await actor.update(updates);
+  }
 }
 
 async function ensureV024CoreMigration() {
@@ -4739,6 +4734,7 @@ Hooks.once("ready", async () => {
       const allowed = new Set(["rest-supply","safe-rest","resupply","no-supply","enter-safe-zone","predator-round","guarantee-predator","end-scene","identify-stones","combat-summary"]);
       const action = String(data.action ?? "");
       if (!requester || !partyActor || !allowed.has(action)) return;
+      if (!requester.isGM && !new Set(["rest-supply","safe-rest","resupply","no-supply","enter-safe-zone"]).has(action)) return;
       if (!partyActor.testUserPermission?.(requester, "OWNER")) return;
       await partyActor.sheet?._runPartyAction?.(action);
       return;
@@ -4785,6 +4781,7 @@ Hooks.once("ready", async () => {
     await ensurePrototypeTokenDefaults();
     await ensureToHitDefaults();
     await ensureV024CoreMigration();
+    await ensureV026HunterStats();
     await installStarterItems();
   } catch (error) {
     console.error("Moss and Stone | Failed to install starter items", error);
