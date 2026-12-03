@@ -2519,7 +2519,7 @@ Hooks.once("init", () => {
       const results = Array.isArray(this.actor.system.corruptedCastingResults) ? [...this.actor.system.corruptedCastingResults].map(Number) : [];
       const idx = results.findIndex(v => v === 1);
       if (idx < 0) return ui.notifications.warn("There are no 1s left to reroll.");
-      if (this._heroDiceBlocked()) return ui.notifications.warn("Hero Dice cannot be rolled right now (Faithless or Hollow threat restriction).");
+      if (this._heroDiceBlocked()) return ui.notifications.warn("Hero Dice cannot be rolled right now (Broken Spirits or Hollow threat restriction).");
       const hero = Number(this.actor.system.heroDice ?? 0);
       if (hero < 1) return ui.notifications.warn("You have no Hero Dice to spend.");
       const roll = await (new Roll("1d6")).evaluate();
@@ -3466,7 +3466,7 @@ Hooks.once("init", () => {
 
       if (this.actor.type === "adventurer" && this._activeSammichPresets().includes("froggyFlatbread")) {
         await this.actor.update(cureUpdate);
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:\`<div class="moss-chat"><h3>Froggy Flatbread</h3><p>\${this.actor.name} is immune to Poison for the day. No Poison Save is required.</p></div>\`});
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:`<div class="moss-chat"><h3>Froggy Flatbread</h3><p>${this.actor.name} is immune to Poison for the day. No Poison Save is required.</p></div>`});
         this.render(false);
         return;
       }
@@ -3489,7 +3489,7 @@ Hooks.once("init", () => {
         const needed = Math.max(0, target - result);
         const available = Number(s.karma ?? 0);
         if (needed > 0 && available >= needed) {
-          const spend = await Dialog.confirm({title:"Poison Resistance",content:\`<p>Rolled <strong>\${result}</strong> vs \${target}+. Spend <strong>\${needed} Karma</strong> to raise the result to \${target} and pass?</p>\`});
+          const spend = await Dialog.confirm({title:"Poison Resistance",content:`<p>Rolled <strong>${result}</strong> vs ${target}+. Spend <strong>${needed} Karma</strong> to raise the result to ${target} and pass?</p>`});
           if (spend) {
             karmaSpent = needed;
             finalResult += needed;
@@ -3504,7 +3504,7 @@ Hooks.once("init", () => {
 
       if (success) {
         await this.actor.update(cureUpdate);
-        flavor = \`<strong>\${saveLabel}</strong> — target \${target}+<br><strong>SUCCESS</strong><br>Poison completely removed.<br><small>\${poisonResistance ? \`Poison Resistance allows Karma\${karmaSpent ? \`; \${karmaSpent} spent on this save\` : ""}. \` : ""}Hero Dice cannot be used on Poison Saves.</small>\`;
+        flavor = `<strong>${saveLabel}</strong> — target ${target}+<br><strong>SUCCESS</strong><br>Poison completely removed.<br><small>${poisonResistance ? `Poison Resistance allows Karma${karmaSpent ? `; ${karmaSpent} spent on this save` : ""}. ` : ""}Hero Dice cannot be used on Poison Saves.</small>`;
       } else {
         const marks = currentMarks + 1;
         const poisonDays = alreadyPoisoned ? Math.max(1, Number(s.poisonDays ?? 1)) : 1;
@@ -3517,7 +3517,7 @@ Hooks.once("init", () => {
           "system.poisonTerminal": false
         });
         await this._awardFailureKarma(this.actor, saveLabel);
-        flavor = \`<strong>\${saveLabel}</strong> — target \${target}+<br><strong>FAILURE</strong><br>Poison Marks: <strong>\${marks}</strong><br>Poison Day: <strong>\${poisonDays}</strong><br><small>At the beginning of each scene, lose Karma equal to your Poison Marks. A new daily Poison Save becomes available after the night's rest. If Poison remains through the end of Day 3, the critter dies in their sleep. \${poisonResistance ? \`Poison Resistance allows Karma\${karmaSpent ? \`; \${karmaSpent} spent on this save\` : ""}. \` : ""}Hero Dice cannot be used on Poison Saves.</small>\`;
+        flavor = `<strong>${saveLabel}</strong> — target ${target}+<br><strong>FAILURE</strong><br>Poison Marks: <strong>${marks}</strong><br>Poison Day: <strong>${poisonDays}</strong><br><small>At the beginning of each scene, lose Karma equal to your Poison Marks. A new daily Poison Save becomes available after the night's rest. If Poison remains through the end of Day 3, the critter dies in their sleep. ${poisonResistance ? `Poison Resistance allows Karma${karmaSpent ? `; ${karmaSpent} spent on this save` : ""}. ` : ""}Hero Dice cannot be used on Poison Saves.</small>`;
       }
 
       await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this.actor}), flavor});
@@ -3590,7 +3590,7 @@ Hooks.once("init", () => {
         };
         if (loss > 0) {
           updates["system.karma"] = karma - loss;
-          poisonLosses.push(\`\${a.name}: -\${loss} Karma (\${marks} Poison Mark\${marks===1?"":"s"})\`);
+          poisonLosses.push(`${a.name}: -${loss} Karma (${marks} Poison Mark${marks===1?"":"s"})`);
         }
         await a.update(updates);
       }
@@ -3606,11 +3606,11 @@ Hooks.once("init", () => {
 
       await this.actor.update({"system.predatorRoundStatus":"No Predator Round resolved yet."});
       const poisonText = poisonLosses.length
-        ? \`<p><strong>Poison at scene start:</strong><br>\${poisonLosses.join("<br>")}</p>\`
+        ? `<p><strong>Poison at scene start:</strong><br>${poisonLosses.join("<br>")}</p>`
         : "<p>No Poison Karma loss at the start of this scene.</p>";
       await ChatMessage.create({
         speaker:ChatMessage.getSpeaker({actor:this.actor}),
-        content:mossCard("Start New Scene", \`<p>Previous scene-limited effects are cleared, Flaws are reset, and Predator round states are cleared.</p>\${poisonText}\`, "quiet")
+        content:mossCard("Start New Scene", `<p>Previous scene-limited effects are cleared, Flaws are reset, and Predator round states are cleared.</p>${poisonText}`, "quiet")
       });
       ui.notifications.info("Moss & Stone: new scene started and scene effects refreshed.");
       this.render(false);
@@ -3825,7 +3825,7 @@ Hooks.once("init", () => {
       if (deaths.length) {
         await ChatMessage.create({
           speaker: ChatMessage.getSpeaker({actor:this.actor}),
-          content: mossCard("Poison — End of Day 3", \`<p><strong>\${deaths.join(", ")}</strong> \${deaths.length===1?"has":"have"} remained Poisoned through the end of the third day and perished in their sleep.</p>\`, "danger")
+          content: mossCard("Poison — End of Day 3", `<p><strong>${deaths.join(", ")}</strong> ${deaths.length===1?"has":"have"} remained Poisoned through the end of the third day and perished in their sleep.</p>`, "danger")
         });
       }
       return deaths;
@@ -3909,7 +3909,7 @@ Hooks.once("init", () => {
 
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({actor:this.actor}),
-        content: \`<div class="moss-chat"><h3>Full Night's Rest</h3><p>Spent <strong>1 Supply</strong>. Each normal Adventurer restores <strong>1 Strike</strong>. Corrupted Adventurers use their special daily recovery instead.</p><p>Poison advances to the next day; surviving Poisoned Adventurers may attempt their new daily Poison Save.</p></div>\`
+        content: `<div class="moss-chat"><h3>Full Night's Rest</h3><p>Spent <strong>1 Supply</strong>. Each normal Adventurer restores <strong>1 Strike</strong>. Corrupted Adventurers use their special daily recovery instead.</p><p>Poison advances to the next day; surviving Poisoned Adventurers may attempt their new daily Poison Save.</p></div>`
       });
       this.render(false);
     }
@@ -3980,7 +3980,7 @@ Hooks.once("init", () => {
 
       await ChatMessage.create({
         speaker:ChatMessage.getSpeaker({actor:this.actor}),
-        content:\`<div class="moss-chat"><h3>Safe Zone Rest</h3><p>\${clearedPenalties ? "Travel penalties are cleared." : "There were no active travel penalties."} Normal Adventurers completely restore Strikes. Corrupted Adventurers use their daily recovery instead.</p>\${tier>=2 ? \`<p>Tier \${tier} Safe Zone treatment cures Poison\${poisonCured ? \` for <strong>\${poisonCured}</strong> Adventurer\${poisonCured===1?"":"s"}\` : ""}.</p>\` : ""}</div>\`
+        content:`<div class="moss-chat"><h3>Safe Zone Rest</h3><p>${clearedPenalties ? "Travel penalties are cleared." : "There were no active travel penalties."} Normal Adventurers completely restore Strikes. Corrupted Adventurers use their daily recovery instead.</p>${tier>=2 ? `<p>Tier ${tier} Safe Zone treatment cures Poison${poisonCured ? ` for <strong>${poisonCured}</strong> Adventurer${poisonCured===1?"":"s"}` : ""}.</p>` : ""}</div>`
       });
       if (clearedPenalties) ui.notifications.info("Moss & Stone: Active Supply Penalties cleared at the Safe Zone.");
       this.render(false);
@@ -4028,7 +4028,7 @@ Hooks.once("init", () => {
         const stacks = Number(this.actor.system.starvingStacks ?? 0) + 1;
         partyUpdates["system.starvingStacks"] = stacks;
         existing = existing.filter(x => !x.startsWith("Starving"));
-        existing.push(\`Starving x\${stacks}\`);
+        existing.push(`Starving x${stacks}`);
       } else {
         existing.push(label);
       }
@@ -4086,7 +4086,7 @@ Hooks.once("init", () => {
 
       await roll.toMessage({
         speaker:ChatMessage.getSpeaker({actor:this.actor}),
-        flavor:\`<strong>Night Without Supplies</strong><br>Penalty: <strong>\${label}</strong><br>\${detail}<br><small>Duplicate penalties are rerolled automatically except Starving, which can stack.</small>\`
+        flavor:`<strong>Night Without Supplies</strong><br>Penalty: <strong>${label}</strong><br>${detail}<br><small>Duplicate penalties are rerolled automatically except Starving, which can stack.</small>`
       });
       this.render(false);
     }
