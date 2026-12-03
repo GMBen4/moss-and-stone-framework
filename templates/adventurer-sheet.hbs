@@ -151,9 +151,6 @@
 
       <section class="choice-block">
         <h3>Inclinations</h3>
-        {{#if inclinationsDisabled}}
-          <p class="rules-note">The Corrupted Adventurer Path cannot choose Inclinations.</p>
-        {{else}}
           <div class="two-col">
             <label>Inclination 1
               <select name="system.inclination1" data-reference-select="inclination1">
@@ -176,7 +173,6 @@
               <textarea class="reference-text compact-reference" readonly>{{inclination3Rules}}</textarea>
             </label>
           {{/if}}
-        {{/if}}
       </section>
 
       {{#if hasInclinationTools}}
