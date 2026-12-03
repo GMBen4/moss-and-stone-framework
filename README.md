@@ -1,6 +1,6 @@
 # Moss & Stone — Framework Edition
 
-**v0.2.5 · Official v0.24 Core Mechanics test build**
+**v0.2.6 · Official v0.24 Species & Adventurer Paths test candidate**
 
 A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules engine. Framework Edition carries forward the original game mechanics and adds a customizable presentation layer. It has its own system ID, `moss-and-stone-framework`, and can be installed alongside the [original Foundry system](https://github.com/GMBen4/moss-and-stone-foundry).
 
@@ -11,13 +11,11 @@ A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules 
 - Combat and resource tracking, with optional Dice So Nice integration.
 - Seven preset themes and a custom theme designer for supported sheets and chat cards.
 
-## Installation
+## Installation (private test branch)
 
-1. In Foundry VTT Setup, open **Game Systems → Install System**.
-2. Paste the [v0.2.5 manifest URL](https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.5/system.json) into **Manifest URL** and select **Install**. While the repository is private, use the manual installation steps below.
-3. Create a new world using the `moss-and-stone-framework` system. Keep existing original-edition worlds on their original system ID. Existing Framework Edition worlds receive a one-time v0.24 Core Mechanics migration when opened by a GM. The migration preserves existing character/party state while remapping legacy Poison and Supply fields.
+This is a test candidate, not a published Foundry release. While signed into GitHub, download the [v0.2.6 test branch archive](https://github.com/GMBen4/moss-and-stone-framework/archive/refs/heads/v0.2.6-species-paths.zip). Stop Foundry, back up the test world's data, extract the archive and rename its top-level directory to `moss-and-stone-framework`. Install that directory under Foundry's `Data/systems/`, replacing the prior test system directory. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists and restart Foundry. Use the existing Framework Edition test world or create a fresh one. This branch does not migrate original-edition worlds with a different system ID.
 
-For manual installation, download `moss-and-stone-framework-v0.2.5.zip` from the [v0.2.5 release](https://github.com/GMBen4/moss-and-stone-framework/releases/tag/v0.2.5) while signed in to an account with repository access. Extract the included `moss-and-stone-framework` folder into Foundry's user data directory under `Data/systems/`. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists, then restart Foundry.
+The Pass 1 migration remains intact. Existing Hollow Hunter actors retain their stable internal Path key; the former default Miraculous Save of 6 is migrated to 5 once, while other values are preserved. A manually customized 6 cannot be distinguished from the old default.
 
 ## Themes and accessibility
 
