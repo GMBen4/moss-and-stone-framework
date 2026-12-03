@@ -1,6 +1,6 @@
 import {registerGMTool} from './gm-tool-launcher.mjs';
 const SYSTEM_ID = "moss-and-stone-framework";
-const SYSTEM_VERSION = "0.2.4";
+const SYSTEM_VERSION = "0.2.5";
 const STARTER_ITEM_LIBRARY_VERSION = "1.6.0";
 
 function mossCard(title, body, tone = "") {
@@ -31,7 +31,7 @@ function mossActorHasInclination(actor, key) {
 
 function mossHeroDiceBlocked(actor) {
   if (!actor || actor.type !== "adventurer") return true;
-  if (actor.system?.supplyEffects?.faithless) return true;
+  if (actor.system?.supplyEffects?.brokenSpirits) return true;
   const enemies = game.combat?.started ? Array.from(game.combat.combatants ?? []).map(c => c.actor).filter(a => a?.type === "enemy") : [];
   return enemies.some(a => Boolean(a.system?.isHollowEyes) || Boolean(a.system?.isHollowTongue));
 }
@@ -1333,7 +1333,10 @@ class MossOracle extends foundry.applications.api.HandlebarsApplicationMixin(fou
         strikes: strikes.value,
         maxStrikes: strikes.max,
         path: PATHS[actor.system?.path]?.label ?? actor.system?.path ?? "",
-        isScholar: actor.system?.path === "scholar"
+        isScholar: actor.system?.path === "scholar",
+        poisonActive: Boolean(actor.system?.poisonActive) || Number(actor.system?.poisonMarks ?? 0) > 0,
+        poisonMarks: Number(actor.system?.poisonMarks ?? 0),
+        poisonDays: Number(actor.system?.poisonDays ?? 0)
       };
     }).sort((a,b) => a.name.localeCompare(b.name));
 
@@ -1364,6 +1367,19 @@ class MossOracle extends foundry.applications.api.HandlebarsApplicationMixin(fou
       ev.preventDefault();
       const token = canvas?.scene?.tokens?.get(ev.currentTarget.dataset.oracleOpenToken);
       token?.actor?.sheet?.render(true);
+    }));
+    root.querySelectorAll("[data-oracle-new-scene]").forEach(el => el.addEventListener("click", async ev => {
+      if (!game.user?.isGM) return;
+      ev.preventDefault();
+      const partyActor = game.actors?.find(a => a.type === "party");
+      if (!partyActor) return ui.notifications.warn("Create a Party Actor to use the New Scene automation.");
+      ev.currentTarget.disabled = true;
+      try {
+        await partyActor.sheet._endScene();
+      } finally {
+        ev.currentTarget.disabled = false;
+        if (this.rendered) await this.render({force:false});
+      }
     }));
     root.querySelectorAll("[data-oracle-reward]").forEach(el => el.addEventListener("click", async ev => {
       if (!game.user?.isGM) return;
@@ -1417,6 +1433,14 @@ Hooks.once("init", () => {
   game.settings.register(SYSTEM_ID, "starterItemLibraryVersion", {
     name: "Starter Item Library Version",
     hint: "Tracks which Moss and Stone starter item library has been installed in this world.",
+    scope: "world",
+    config: false,
+    type: String,
+    default: ""
+  });
+  game.settings.register(SYSTEM_ID, "v024CoreMigration", {
+    name: "v0.24 Core Mechanics Migration",
+    hint: "Tracks completion of the Moss & Stone v0.24 Pass 1 data migration.",
     scope: "world",
     config: false,
     type: String,
@@ -1589,14 +1613,14 @@ Hooks.once("init", () => {
         context.inclinationsDisabled = this.actor.system.path === "corrupted";
         const effects = this.actor.system.supplyEffects ?? {};
         const effectLabels = [];
+        if (Number(effects.starving ?? 0) > 0) effectLabels.push(`Starving x${Number(effects.starving)}: maximum Strikes reduced by ${Number(effects.starving)}`);
         if (effects.fatigued) effectLabels.push("Fatigued: strength tasks and melee attacks suffer 1 Bane");
         if (effects.noAmmo) effectLabels.push("No Ammo: ranged attacks are impossible");
-        if (effects.damagedEquipment) effectLabels.push("Damaged Equipment: Armor Save worsened by +1");
-        if (effects.brokenSpirits) effectLabels.push("Broken Spirits: choose 1 Inclination to lose until a Safe Zone");
-        if (effects.faithless) effectLabels.push("Faithless: Hero Dice cannot be rolled");
-        if (Number(effects.hunger ?? 0) > 0) effectLabels.push(`Hunger x${Number(effects.hunger)}: maximum Strikes reduced by ${Number(effects.hunger)}`);
+        if (effects.damagedEquipment) effectLabels.push("Damaged Equipment: Armor Save worsened by +1; if Armor was already 6+, enemy crits and confirmations succeed on 5+");
+        if (effects.hollow) effectLabels.push("Hollow: choose 1 Inclination to lose until a Safe Zone");
+        if (effects.brokenSpirits) effectLabels.push("Broken Spirits: Hero Dice cannot be rolled");
         context.supplyEffectsText = effectLabels.join("\n");
-        context.brokenSpiritsActive = Boolean(effects.brokenSpirits);
+        context.brokenSpiritsActive = Boolean(effects.hollow);
         const allIncsForSuppression = this._allInclinations();
         context.suppressedInclinationOptions = [{key:"",label:"— Choose lost Inclination —",selected:!this.actor.system.suppressedInclination}, ...allIncsForSuppression.map(key => ({key,label:INCLINATIONS[key]?.label ?? key,selected:this.actor.system.suppressedInclination===key}))];
         context.damagedEquipmentCritVulnerable = Boolean(this.actor.system.damagedEquipmentCritVulnerable);
@@ -1871,7 +1895,7 @@ Hooks.once("init", () => {
     }
 
     _heroDiceBlocked(actor = this.actor) {
-      if (actor.system.supplyEffects?.faithless) return true;
+      if (actor.system.supplyEffects?.brokenSpirits) return true;
       const threats = this._activeHollowThreats();
       return Boolean(threats.hollowEyes || threats.hollowTongue);
     }
@@ -1883,13 +1907,13 @@ Hooks.once("init", () => {
       const path = PATHS[resolvedPathKey] ?? PATHS[""];
       const thirdInclinationActive = resolvedPathKey === "frogTosser" && sys.frogWayChoice === "inclination";
       let incs = [inclination1 ?? sys.inclination1, inclination2 ?? sys.inclination2, ...(thirdInclinationActive ? [inclination3 ?? sys.inclination3] : [])].filter(Boolean);
-      if (sys.supplyEffects?.brokenSpirits && sys.suppressedInclination) incs = incs.filter(i => i !== sys.suppressedInclination);
+      if (sys.supplyEffects?.hollow && sys.suppressedInclination) incs = incs.filter(i => i !== sys.suppressedInclination);
       const toughHide = incs.includes("toughHide") ? 1 : 0;
       const predatorInclination = incs.includes("predator") ? 1 : 0;
       const sammichBonus = Number(sys.sammichTempStrikeBonus ?? 0);
-      const hunger = Number(sys.supplyEffects?.hunger ?? 0);
+      const starving = Number(sys.supplyEffects?.starving ?? 0);
       return {
-        maxStrikes: Math.max(0, Number(path.strikes ?? 3) + Number(species.strikeBonus ?? 0) + toughHide + sammichBonus - hunger),
+        maxStrikes: Math.max(0, Number(path.strikes ?? 3) + Number(species.strikeBonus ?? 0) + toughHide + sammichBonus - starving),
         predatorDice: Math.max(1, Number(path.predator ?? 1) + Number(species.predatorBonus ?? 0) + predatorInclination),
         armorSave: Number(path.armor ?? 6),
         miraculousSave: Number(path.miraculous ?? 6)
@@ -2052,7 +2076,7 @@ Hooks.once("init", () => {
         if (uses <= 0) return ui.notifications.warn("The Bag of Moss is empty.");
         const target = this._mossMedicTarget();
         if (!target) return;
-        const poisoned = Boolean(target.system.poisonActive) || Boolean(target.system.poisonTerminal) || Number(target.system.poisonMarks ?? 0) > 0;
+        const poisoned = Boolean(target.system.poisonActive) || Number(target.system.poisonMarks ?? 0) > 0;
         if (!poisoned) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
         await target.update({"system.poisonCurePending":true});
         await this.actor.update({"system.mossBagUses":uses-1});
@@ -2169,14 +2193,13 @@ Hooks.once("init", () => {
         if (uses <= 0) return ui.notifications.warn("The Med Kit is empty.");
         const target = this._combatMedicTarget();
         if (!target || !this._combatMedicHealingAllowed(target)) return;
-        if (target.system.poisonTerminal) return ui.notifications.warn(`${target.name} has Terminal Poison and can no longer be cured.`);
         const poisoned = Boolean(target.system.poisonActive) || Number(target.system.poisonMarks ?? 0) > 0;
         if (!poisoned) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
         const current = Number(target.system.strikes?.value ?? 0);
         const max = Number(target.system.strikes?.max ?? current);
         const cost = Math.max(1, max - current);
         if (cost > uses) return ui.notifications.warn(`Antidote requires ${cost} Med Kit uses to heal ${target.name} to full, but only ${uses} remain.`);
-        await target.update({"system.strikes.value":max,"system.poisonMarks":0,"system.poisonActive":false,"system.poisonTerminal":false,"system.poisonCurePending":false});
+        await target.update({"system.strikes.value":max,"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false,"system.poisonCurePending":false});
         await this.actor.update({"system.medKitUses":uses-cost});
         await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}), content:mossCard("Antidote", `<p><strong>${this.actor.name}</strong> spends <strong>${cost}</strong> Med Kit use${cost===1?"":"s"}, heals <strong>${target.name}</strong> to full Strikes, and completely cures their Poison.</p><p>Med Kit remaining: <strong>${uses-cost}/6</strong>.</p>`, "success")});
         return this.render(false);
@@ -2247,7 +2270,6 @@ Hooks.once("init", () => {
       let boons = 0, banes = 0;
       const notes = ["Swarm Strike: cannot crit"];
       if (s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
-      if (s.poisonActive) { banes += 1; notes.push("Poison: +1 Bane"); }
       const net = boons - banes;
       const diceCount = 1 + Math.abs(net);
       const keepLow = net < 0;
@@ -2737,13 +2759,12 @@ Hooks.once("init", () => {
         if (game.combat?.started) return ui.notifications.warn("Poison Removal can only be used outside combat.");
         const target=this._harvesterAdventurerTarget();
         if (!target) return;
-        if (target.system.poisonTerminal) return ui.notifications.warn(`${target.name} has Terminal Poison and can no longer be cured.`);
         if (!target.system.poisonActive && Number(target.system.poisonMarks??0)<=0) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
         const tn=Math.max(2,Math.min(6,Number(target.system.miraculousSave??6)));
         const roll=await (new Roll("1d6")).evaluate();
         const die=Number(roll.total);
         const success=die===6 || (die!==1 && die>=tn);
-        const updates={"system.poisonMarks":0,"system.poisonActive":false,"system.poisonTerminal":false,"system.poisonCurePending":false};
+        const updates={"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false,"system.poisonCurePending":false};
         if (!success) updates["system.strikes.value"]=Math.max(0,Number(target.system.strikes?.value??0)-1);
         await target.update(updates);
         await this.actor.update({"system.poisonKitUses":Math.min(6,uses+1)});
@@ -3210,8 +3231,6 @@ Hooks.once("init", () => {
         const scarredAttackType = isMelee ? "melee" : isRanged ? "ranged" : "";
         const scarredAttackBoon = scarredAttackType ? this._scarredBoonCount(scarredAttackType) : 0;
         if (scarredAttackBoon) { boons += scarredAttackBoon; notes.push(`Scarred: +${scarredAttackBoon} ${scarredAttackType} attack Boon${scarredAttackBoon===1?"":"s"}`); }
-
-        if (s.poisonActive) { banes += 1; notes.push("Poison: +1 Bane"); }
         if (isMelee && s.supplyEffects?.fatigued) { banes += 1; notes.push("Fatigued: +1 Bane"); }
       }
 
@@ -3242,7 +3261,7 @@ Hooks.once("init", () => {
       let critDisabled = false;
       if (this.actor.type === "enemy") {
         const targets = Array.from(game.user?.targets ?? []).map(t=>t.actor).filter(a=>a?.type==="adventurer");
-        if (targets.some(a=>a.system.damagedEquipmentCritVulnerable)) { critThreshold = 5; notes.push("Damaged Equipment: target can be crit on 5+"); }
+        if (targets.some(a=>a.system.damagedEquipmentCritVulnerable)) { critThreshold = 5; confirmThreshold = 5; notes.push("Damaged Equipment: target can be crit and crit-confirmed on 5+"); }
       }
       if (this.actor.type === "adventurer") {
         if (isMelee && incs.includes("meleeSpecialist")) { critThreshold = 5; notes.push("Melee Specialist: crit on 5+"); }
@@ -3435,39 +3454,72 @@ Hooks.once("init", () => {
 
     async _rollPoisonSave() {
       const s = this.actor.system;
+      const cureUpdate = {
+        "system.poisonMarks": 0,
+        "system.poisonActive": false,
+        "system.poisonDays": 0,
+        "system.poisonDailySaveUsed": false,
+        "system.poisonDead": false,
+        "system.poisonTerminal": false,
+        "system.poisonCurePending": false
+      };
+
       if (this.actor.type === "adventurer" && this._activeSammichPresets().includes("froggyFlatbread")) {
-        await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonTerminal":false});
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:`<div class="moss-chat"><h3>Froggy Flatbread</h3><p>${this.actor.name} is immune to Poison for the day. No Poison Save is required.</p></div>`});
+        await this.actor.update(cureUpdate);
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:\`<div class="moss-chat"><h3>Froggy Flatbread</h3><p>\${this.actor.name} is immune to Poison for the day. No Poison Save is required.</p></div>\`});
         this.render(false);
         return;
       }
-      if (s.poisonTerminal) return ui.notifications.warn("This critter has reached 3 Poison Marks and can no longer be cured by Poison Saves.");
+
+      if (s.poisonDead) return ui.notifications.warn("This critter has already perished from Poison.");
+      const currentMarks = Math.max(0, Number(s.poisonMarks ?? 0));
+      const alreadyPoisoned = Boolean(s.poisonActive) || currentMarks > 0;
+      if (alreadyPoisoned && s.poisonDailySaveUsed) {
+        return ui.notifications.warn("The daily Poison Save has already been attempted today.");
+      }
+
       const target = Number(s.miraculousSave ?? 6);
       const roll = await (new Roll("1d6")).evaluate();
       const result = Number(roll.total);
       let finalResult = result;
       let karmaSpent = 0;
       const poisonResistance = this._activeInclinations().includes("poisonResistance") && !this._activeInclinations().includes("scarred");
+
       if (poisonResistance && result !== 1 && result < target) {
         const needed = Math.max(0, target - result);
         const available = Number(s.karma ?? 0);
         if (needed > 0 && available >= needed) {
-          const spend = await Dialog.confirm({title:"Poison Resistance",content:`<p>Rolled <strong>${result}</strong> vs ${target}+. Spend <strong>${needed} Karma</strong> to raise the result to ${target} and pass?</p>`});
-          if (spend) { karmaSpent = needed; finalResult += needed; await this.actor.update({"system.karma":available-needed}); }
+          const spend = await Dialog.confirm({title:"Poison Resistance",content:\`<p>Rolled <strong>\${result}</strong> vs \${target}+. Spend <strong>\${needed} Karma</strong> to raise the result to \${target} and pass?</p>\`});
+          if (spend) {
+            karmaSpent = needed;
+            finalResult += needed;
+            await this.actor.update({"system.karma":available-needed});
+          }
         }
       }
+
       const success = finalResult === 6 || (finalResult !== 1 && finalResult >= target);
+      const saveLabel = alreadyPoisoned ? "Daily Poison Save" : "Poison Save";
       let flavor;
+
       if (success) {
-        await this.actor.update({"system.poisonMarks": 0, "system.poisonActive": false, "system.poisonTerminal": false});
-        flavor = `<strong>Poison Save</strong> — target ${target}+<br><strong>SUCCESS</strong><br>Poison completely removed.<br><small>${poisonResistance ? `Poison Resistance allows Karma${karmaSpent ? `; ${karmaSpent} spent on this save` : ""}. ` : ""}Hero Dice cannot be used on Poison Saves.</small>`;
+        await this.actor.update(cureUpdate);
+        flavor = \`<strong>\${saveLabel}</strong> — target \${target}+<br><strong>SUCCESS</strong><br>Poison completely removed.<br><small>\${poisonResistance ? \`Poison Resistance allows Karma\${karmaSpent ? \`; \${karmaSpent} spent on this save\` : ""}. \` : ""}Hero Dice cannot be used on Poison Saves.</small>\`;
       } else {
-        const marks = Math.min(3, Number(s.poisonMarks ?? 0) + 1);
-        const terminal = marks >= 3;
-        await this.actor.update({"system.poisonMarks": marks, "system.poisonActive": !terminal, "system.poisonTerminal": terminal});
-        await this._awardFailureKarma(this.actor, "Poison Save");
-        flavor = `<strong>Poison Save</strong> — target ${target}+<br><strong>FAILURE</strong><br>Poison Marks: <strong>${marks}/3</strong><br>${terminal ? "<strong>TERMINAL POISON:</strong> the Bane ends, but the critter can no longer be cured and will die when they next go to sleep." : "The critter suffers 1 Bane on all actions except Armor Saves and Miraculous Saves."}<br><small>${poisonResistance ? `Poison Resistance allows Karma${karmaSpent ? `; ${karmaSpent} spent on this save` : ""}. ` : ""}Hero Dice cannot be used on Poison Saves.</small>`;
+        const marks = currentMarks + 1;
+        const poisonDays = alreadyPoisoned ? Math.max(1, Number(s.poisonDays ?? 1)) : 1;
+        await this.actor.update({
+          "system.poisonMarks": marks,
+          "system.poisonActive": true,
+          "system.poisonDays": poisonDays,
+          "system.poisonDailySaveUsed": true,
+          "system.poisonDead": false,
+          "system.poisonTerminal": false
+        });
+        await this._awardFailureKarma(this.actor, saveLabel);
+        flavor = \`<strong>\${saveLabel}</strong> — target \${target}+<br><strong>FAILURE</strong><br>Poison Marks: <strong>\${marks}</strong><br>Poison Day: <strong>\${poisonDays}</strong><br><small>At the beginning of each scene, lose Karma equal to your Poison Marks. A new daily Poison Save becomes available after the night's rest. If Poison remains through the end of Day 3, the critter dies in their sleep. \${poisonResistance ? \`Poison Resistance allows Karma\${karmaSpent ? \`; \${karmaSpent} spent on this save\` : ""}. \` : ""}Hero Dice cannot be used on Poison Saves.</small>\`;
       }
+
       await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this.actor}), flavor});
       this.render(false);
     }
@@ -3505,8 +3557,15 @@ Hooks.once("init", () => {
 
     async _endScene() {
       const adventurers = this._playerAdventurers();
+      const poisonLosses = [];
+
       for (const a of adventurers) {
-        await a.update({
+        const marks = (a.system.poisonActive || Number(a.system.poisonMarks ?? 0) > 0) && !a.system.poisonDead
+          ? Math.max(0, Number(a.system.poisonMarks ?? 0))
+          : 0;
+        const karma = Math.max(0, Number(a.system.karma ?? 0));
+        const loss = Math.min(karma, marks);
+        const updates = {
           "system.flawUsed": false,
           "system.whisperEffects": {lucky:false, protection:false},
           "system.predatorState": "",
@@ -3528,8 +3587,14 @@ Hooks.once("init", () => {
           "system.shieldNotTodayUsed": false,
           "system.barbarianBloodlustPrimed": false,
           "system.hunterAirborne": false
-        });
+        };
+        if (loss > 0) {
+          updates["system.karma"] = karma - loss;
+          poisonLosses.push(\`\${a.name}: -\${loss} Karma (\${marks} Poison Mark\${marks===1?"":"s"})\`);
+        }
+        await a.update(updates);
       }
+
       const frogPesterEnemies = [];
       const addFrogEnemy = a => { if (a?.type === "enemy" && a.system.frogPesterOwnerUuid && !frogPesterEnemies.some(x => x.uuid === a.uuid)) frogPesterEnemies.push(a); };
       for (const enemy of game.actors.filter(a => a.type === "enemy")) addFrogEnemy(enemy);
@@ -3538,9 +3603,16 @@ Hooks.once("init", () => {
       for (const enemy of frogPesterEnemies) {
         await enemy.update({"system.frogPesterOwnerUuid":"","system.frogPesterOwnerName":""});
       }
+
       await this.actor.update({"system.predatorRoundStatus":"No Predator Round resolved yet."});
-      await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}), content:mossCard("End Scene", `<p>Scene-limited Whisper Stone effects are cleared, Flaws are reset, and Predator round states are cleared for all Adventurers.</p>`, "quiet")});
-      ui.notifications.info("Moss & Stone: scene effects reset for the party.");
+      const poisonText = poisonLosses.length
+        ? \`<p><strong>Poison at scene start:</strong><br>\${poisonLosses.join("<br>")}</p>\`
+        : "<p>No Poison Karma loss at the start of this scene.</p>";
+      await ChatMessage.create({
+        speaker:ChatMessage.getSpeaker({actor:this.actor}),
+        content:mossCard("Start New Scene", \`<p>Previous scene-limited effects are cleared, Flaws are reset, and Predator round states are cleared.</p>\${poisonText}\`, "quiet")
+      });
+      ui.notifications.info("Moss & Stone: new scene started and scene effects refreshed.");
       this.render(false);
     }
 
@@ -3719,14 +3791,62 @@ Hooks.once("init", () => {
       await roll.toMessage({speaker: ChatMessage.getSpeaker({actor}), flavor: `<strong>${actor.name} — Corrupted Daily Recovery</strong><br>2d6 keep lowest = <strong>${heal}</strong> Strikes healed.`});
     }
 
+    async _curePoisonAtSafeZone(adventurers, tier) {
+      if (Number(tier) < 2) return 0;
+      let cured = 0;
+      for (const a of adventurers) {
+        if (!a || a.type !== "adventurer") continue;
+        if (!(a.system.poisonActive || Number(a.system.poisonMarks ?? 0) > 0)) continue;
+        await a.update({
+          "system.poisonMarks":0,
+          "system.poisonActive":false,
+          "system.poisonDays":0,
+          "system.poisonDailySaveUsed":false,
+          "system.poisonDead":false,
+          "system.poisonTerminal":false,
+          "system.poisonCurePending":false
+        });
+        cured++;
+      }
+      return cured;
+    }
+
+    async _resolvePoisonSleep(adventurers) {
+      const deaths = [];
+      for (const a of adventurers) {
+        if (!a || a.type !== "adventurer") continue;
+        const poisoned = Boolean(a.system.poisonActive) || Number(a.system.poisonMarks ?? 0) > 0;
+        if (!poisoned || a.system.poisonDead || a.system.poisonCurePending) continue;
+        const days = Math.max(1, Number(a.system.poisonDays ?? 1));
+        if (days < 3) continue;
+        await a.update({"system.strikes.value":0,"system.poisonDead":true});
+        deaths.push(a.name);
+      }
+      if (deaths.length) {
+        await ChatMessage.create({
+          speaker: ChatMessage.getSpeaker({actor:this.actor}),
+          content: mossCard("Poison — End of Day 3", \`<p><strong>\${deaths.join(", ")}</strong> \${deaths.length===1?"has":"have"} remained Poisoned through the end of the third day and perished in their sleep.</p>\`, "danger")
+        });
+      }
+      return deaths;
+    }
+
     async _advanceMossMedicDay(adventurers) {
       for (const a of adventurers) {
         const updates = {};
         if (a.system.poisonCurePending) {
           updates["system.poisonMarks"] = 0;
           updates["system.poisonActive"] = false;
+          updates["system.poisonDays"] = 0;
+          updates["system.poisonDailySaveUsed"] = false;
+          updates["system.poisonDead"] = false;
           updates["system.poisonTerminal"] = false;
           updates["system.poisonCurePending"] = false;
+        } else if ((a.system.poisonActive || Number(a.system.poisonMarks ?? 0) > 0) && !a.system.poisonDead) {
+          updates["system.poisonDays"] = Math.max(1, Number(a.system.poisonDays ?? 1)) + 1;
+          updates["system.poisonDailySaveUsed"] = false;
+        } else {
+          updates["system.poisonDailySaveUsed"] = false;
         }
         if (a.system.path === "mossMedic") {
           updates["system.mossRegrowthUsed"] = false;
@@ -3771,9 +3891,13 @@ Hooks.once("init", () => {
       const supplies = Number(this.actor.system.supplies?.value ?? 0);
       if (supplies <= 0) return ui.notifications.warn("The party has no Supplies. Use Night Without Supplies instead.");
       const adventurers = this._playerAdventurers();
+
+      await this._resolvePoisonSleep(adventurers);
       await this._advanceMossMedicDay(adventurers);
       await this.actor.update({"system.supplies.value": supplies - 1});
+
       for (const a of adventurers) {
+        if (a.system.poisonDead) continue;
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
         else if ([a.system.activeSammichPreset,a.system.activeSammichSecondaryPreset].includes("ghostPepper")) {
           // Ghost Pepper Stack blocks healing until the following day.
@@ -3782,36 +3906,47 @@ Hooks.once("init", () => {
           await a.update({"system.strikes.value": Math.min(max, current + 1)});
         }
       }
-      await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor: this.actor}), content: `<div class="moss-chat"><h3>Full Night's Rest</h3><p>Spent <strong>1 Supply</strong>. Each normal Adventurer restores <strong>1 Strike</strong>. Corrupted Adventurers use their special daily recovery instead.</p></div>`});
+
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({actor:this.actor}),
+        content: \`<div class="moss-chat"><h3>Full Night's Rest</h3><p>Spent <strong>1 Supply</strong>. Each normal Adventurer restores <strong>1 Strike</strong>. Corrupted Adventurers use their special daily recovery instead.</p><p>Poison advances to the next day; surviving Poisoned Adventurers may attempt their new daily Poison Save.</p></div>\`
+      });
       this.render(false);
     }
 
     async _clearTravelPenaltyEffects(adventurers) {
       const damaged = Boolean(this.actor.system.damagedEquipmentApplied);
-      const hungerStacks = Number(this.actor.system.hungerStacks ?? 0);
-      const hadPenalties = Boolean(String(this.actor.system.supplyPenalties ?? "").trim()) || damaged || hungerStacks > 0;
+      const starvingStacks = Number(this.actor.system.starvingStacks ?? this.actor.system.hungerStacks ?? 0);
+      const hadPenalties = Boolean(String(this.actor.system.supplyPenalties ?? "").trim()) || damaged || starvingStacks > 0;
 
-      // Clear the Party record first so the Active Supply Penalties box cannot retain stale text
-      // while Adventurer penalty effects are being restored.
       await this.actor.update({
-        "system.supplyPenalties": "",
-        "system.damagedEquipmentApplied": false,
-        "system.hungerStacks": 0
+        "system.supplyPenalties":"",
+        "system.damagedEquipmentApplied":false,
+        "system.starvingStacks":0,
+        "system.hungerStacks":0
       });
 
       for (const a of adventurers) {
-        const updates = {"system.supplyEffects": {fatigued:false,noAmmo:false,damagedEquipment:false,brokenSpirits:false,faithless:false,hunger:0}};
-        if (damaged && !a.system.damagedEquipmentCritVulnerable) updates["system.armorSave"] = Math.max(2, Number(a.system.armorSave ?? 6) - 1);
+        const effects = a.system.supplyEffects ?? {};
+        const updates = {"system.supplyEffects":{starving:0,fatigued:false,noAmmo:false,damagedEquipment:false,hollow:false,brokenSpirits:false}};
+
+        if (damaged && effects.damagedEquipment && !a.system.damagedEquipmentCritVulnerable) {
+          updates["system.armorSave"] = Math.max(2, Number(a.system.armorSave ?? 6) - 1);
+        }
         updates["system.damagedEquipmentCritVulnerable"] = false;
+
         const suppressed = String(a.system.suppressedInclination ?? "");
         updates["system.suppressedInclination"] = "";
         if (suppressed === "toughHide") {
-          updates["system.strikes.max"] = Number(a.system.strikes?.max ?? 0) + 1;
-          updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), Number(updates["system.strikes.max"]));
+          const restoredMax = Number(a.system.strikes?.max ?? 0) + 1;
+          updates["system.strikes.max"] = restoredMax;
+          updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), restoredMax);
         }
         if (suppressed === "predator") updates["system.predatorDice"] = Number(a.system.predatorDice ?? 1) + 1;
-        if (hungerStacks) {
-          const restoredMax = Number(a.system.strikes?.max ?? 0) + hungerStacks;
+
+        if (starvingStacks) {
+          const baseMax = Number(updates["system.strikes.max"] ?? a.system.strikes?.max ?? 0);
+          const restoredMax = baseMax + starvingStacks;
           updates["system.strikes.max"] = restoredMax;
           updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), restoredMax);
         }
@@ -3824,28 +3959,40 @@ Hooks.once("init", () => {
       const tier = Number(this.actor.system.safeZoneTier ?? 0);
       if (tier < 1) return ui.notifications.warn("Set the Safe Zone Tier to 1, 2, or 3 first.");
       const adventurers = this._playerAdventurers();
+
+      const poisonCured = await this._curePoisonAtSafeZone(adventurers, tier);
+      await this._resolvePoisonSleep(adventurers);
       await this._advanceMossMedicDay(adventurers);
       await this._refillMossMedicBags(adventurers);
       await this._refillCombatMedicKits(adventurers, tier);
       await this._refillHarvesterKits(adventurers, tier);
       const clearedPenalties = await this._clearTravelPenaltyEffects(adventurers);
+
       for (const a of adventurers) {
+        if (a.system.poisonDead) continue;
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
         else if ([a.system.activeSammichPreset,a.system.activeSammichSecondaryPreset].includes("ghostPepper")) {
           // Ghost Pepper Stack blocks healing until the following day.
-        } else await a.update({"system.strikes.value": Number(a.system.strikes?.max ?? a.system.strikes?.value ?? 0)});
+        } else {
+          await a.update({"system.strikes.value": Number(a.system.strikes?.max ?? a.system.strikes?.value ?? 0)});
+        }
       }
-      await ChatMessage.create({speaker: ChatMessage.getSpeaker({actor:this.actor}), content:`<div class="moss-chat"><h3>Safe Zone Rest</h3><p>${clearedPenalties ? "Travel penalties are cleared." : "There were no active travel penalties."} Normal Adventurers completely restore Strikes. Corrupted Adventurers use their daily recovery instead.</p></div>`});
+
+      await ChatMessage.create({
+        speaker:ChatMessage.getSpeaker({actor:this.actor}),
+        content:\`<div class="moss-chat"><h3>Safe Zone Rest</h3><p>\${clearedPenalties ? "Travel penalties are cleared." : "There were no active travel penalties."} Normal Adventurers completely restore Strikes. Corrupted Adventurers use their daily recovery instead.</p>\${tier>=2 ? \`<p>Tier \${tier} Safe Zone treatment cures Poison\${poisonCured ? \` for <strong>\${poisonCured}</strong> Adventurer\${poisonCured===1?"":"s"}\` : ""}.</p>\` : ""}</div>\`
+      });
       if (clearedPenalties) ui.notifications.info("Moss & Stone: Active Supply Penalties cleared at the Safe Zone.");
       this.render(false);
     }
 
     async _resupplyAtSafeZone() {
       const tier = Number(this.actor.system.safeZoneTier ?? 0);
-      const caps = {1:2,2:4,3:10};
+      const caps = {1:2,2:4,3:8};
       const cap = caps[tier];
       if (!cap) return ui.notifications.warn("Set the Safe Zone Tier to 1, 2, or 3 first.");
       const adventurers = this._playerAdventurers();
+      const poisonCured = await this._curePoisonAtSafeZone(adventurers, tier);
       await this._refillMossMedicBags(adventurers);
       await this._refillCombatMedicKits(adventurers, tier);
       await this._refillHarvesterKits(adventurers, tier);
@@ -3855,51 +4002,92 @@ Hooks.once("init", () => {
       const oldMax = Number(this.actor.system.supplies?.max ?? 10);
       const newMax = Math.max(oldMax, target);
       await this.actor.update({"system.supplies.value": target, "system.supplies.max": newMax});
-      ui.notifications.info(`Tier ${tier} Safe Zone resupplied the party to ${target} Supplies${saddleBonus ? ` (${saddleBonus} extra from Saddle Bags)` : ""}.`);
+      ui.notifications.info(`Tier ${tier} Safe Zone resupplied the party to ${target} Supplies${saddleBonus ? ` (${saddleBonus} extra from Saddle Bags)` : ""}.${poisonCured ? ` Poison cured for ${poisonCured} Adventurer${poisonCured===1?"":"s"}.` : ""}`);
       this.render(false);
     }
 
     async _nightWithoutSupplies() {
       if (Number(this.actor.system.supplies?.value ?? 0) > 0) return ui.notifications.warn("The party still has Supplies. Spend them on Rest with Supply first.");
       const adventurers = this._playerAdventurers();
+
+      await this._resolvePoisonSleep(adventurers);
       await this._advanceMossMedicDay(adventurers);
-      const existing = String(this.actor.system.supplyPenalties ?? "").split("\n").filter(Boolean);
-      const labels = ["Fatigued", "No Ammo", "Damaged Equipment", "Broken Spirits", "Faithless", "Hunger"];
-      let roll, result, label, tries=0;
+
+      let existing = String(this.actor.system.supplyPenalties ?? "").split("\n").filter(Boolean);
+      const labels = ["Starving","Fatigued","No Ammo","Damaged Equipment","Hollow","Broken Spirits"];
+      let roll, result, label, tries = 0;
       do {
         roll = await (new Roll("1d6")).evaluate();
-        result = roll.total;
-        label = labels[result-1];
+        result = Number(roll.total);
+        label = labels[result - 1];
         tries++;
-      } while (result !== 6 && existing.some(x => x.startsWith(label)) && tries < 20);
-      existing.push(`${label}${result===6 && Number(this.actor.system.hungerStacks ?? 0)>0 ? ` (${Number(this.actor.system.hungerStacks ?? 0)+1})` : ""}`);
-      const partyUpdates = {"system.supplyPenalties": existing.join("\n")};
-      if (result === 3 && !this.actor.system.damagedEquipmentApplied) partyUpdates["system.damagedEquipmentApplied"] = true;
-      if (result === 6) partyUpdates["system.hungerStacks"] = Number(this.actor.system.hungerStacks ?? 0) + 1;
+      } while (result !== 1 && existing.some(x => x.startsWith(label)) && tries < 30);
+
+      const partyUpdates = {};
+      if (result === 1) {
+        const stacks = Number(this.actor.system.starvingStacks ?? 0) + 1;
+        partyUpdates["system.starvingStacks"] = stacks;
+        existing = existing.filter(x => !x.startsWith("Starving"));
+        existing.push(\`Starving x\${stacks}\`);
+      } else {
+        existing.push(label);
+      }
+      partyUpdates["system.supplyPenalties"] = existing.join("\n");
+      if (result === 4) partyUpdates["system.damagedEquipmentApplied"] = true;
       await this.actor.update(partyUpdates);
+
       for (const a of adventurers) {
-        const e = foundry.utils.deepClone(a.system.supplyEffects ?? {fatigued:false,noAmmo:false,damagedEquipment:false,brokenSpirits:false,faithless:false,hunger:0});
+        if (a.system.poisonDead) continue;
+        const e = foundry.utils.deepClone(a.system.supplyEffects ?? {starving:0,fatigued:false,noAmmo:false,damagedEquipment:false,hollow:false,brokenSpirits:false});
         const updates = {};
-        if (result===1) e.fatigued=true;
-        if (result===2) e.noAmmo=true;
-        if (result===3 && !e.damagedEquipment) { e.damagedEquipment=true; const currentArmor=Number(a.system.armorSave ?? 6); if (currentArmor >= 6) updates["system.damagedEquipmentCritVulnerable"] = true; else updates["system.armorSave"] = currentArmor+1; }
-        if (result===4) {
-          e.brokenSpirits=true;
+
+        if (result === 1) {
+          e.starving = Number(e.starving ?? 0) + 1;
+          const newMax = Math.max(0, Number(a.system.strikes?.max ?? 0) - 1);
+          updates["system.strikes.max"] = newMax;
+          updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), newMax);
+        }
+        if (result === 2) e.fatigued = true;
+        if (result === 3) e.noAmmo = true;
+        if (result === 4 && !e.damagedEquipment) {
+          e.damagedEquipment = true;
+          const currentArmor = Number(a.system.armorSave ?? 6);
+          if (currentArmor >= 6) updates["system.damagedEquipmentCritVulnerable"] = true;
+          else updates["system.armorSave"] = currentArmor + 1;
+        }
+        if (result === 5) {
+          e.hollow = true;
           if (!a.system.suppressedInclination) {
             const lost = this._allInclinations(a)[0] ?? "";
             updates["system.suppressedInclination"] = lost;
-            if (lost === "toughHide") { const mx=Math.max(0,Number(a.system.strikes?.max??0)-1); updates["system.strikes.max"]=mx; updates["system.strikes.value"]=Math.min(Number(a.system.strikes?.value??0),mx); }
-            if (lost === "predator") updates["system.predatorDice"] = Math.max(1,Number(a.system.predatorDice??1)-1);
+            if (lost === "toughHide") {
+              const mx = Math.max(0, Number(a.system.strikes?.max ?? 0) - 1);
+              updates["system.strikes.max"] = mx;
+              updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), mx);
+            }
+            if (lost === "predator") updates["system.predatorDice"] = Math.max(1, Number(a.system.predatorDice ?? 1) - 1);
           }
         }
-        if (result===5) e.faithless=true;
-        if (result===6) { e.hunger=Number(e.hunger??0)+1; const newMax=Math.max(0,Number(a.system.strikes?.max??0)-1); updates["system.strikes.max"]=newMax; updates["system.strikes.value"]=Math.min(Number(a.system.strikes?.value??0),newMax); }
+        if (result === 6) e.brokenSpirits = true;
+
         updates["system.supplyEffects"] = e;
         await a.update(updates);
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
       }
-      const detail = {1:"Strength-related tasks and melee attacks gain 1 Bane.",2:"Ranged attacks are impossible.",3:"Armor Save target worsens by +1. If already at 6, remember enemies can crit on 5+.",4:"Each Adventurer loses 1 Inclination of their choice until a Safe Zone.",5:"Hero Dice cannot be rolled until a Safe Zone.",6:"Maximum Strikes are reduced by 1. Hunger may stack."}[result];
-      await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}), flavor:`<strong>Night Without Supplies</strong><br>Penalty: <strong>${label}</strong><br>${detail}<br><small>Duplicate non-Hunger penalties are rerolled automatically.</small>`});
+
+      const detail = {
+        1:"Maximum Strikes are reduced by 1. Starving can stack.",
+        2:"Strength-related tasks and Melee Attacks gain 1 Bane.",
+        3:"Ranged Attacks are impossible.",
+        4:"Armor Save target worsens by +1. If Armor was already 6+, enemy crits and crit confirmations succeed on 5+.",
+        5:"Lose 1 Inclination of your choice until a Safe Zone.",
+        6:"Hero Dice cannot be used until a Safe Zone."
+      }[result];
+
+      await roll.toMessage({
+        speaker:ChatMessage.getSpeaker({actor:this.actor}),
+        flavor:\`<strong>Night Without Supplies</strong><br>Penalty: <strong>\${label}</strong><br>\${detail}<br><small>Duplicate penalties are rerolled automatically except Starving, which can stack.</small>\`
+      });
       this.render(false);
     }
 
@@ -4087,7 +4275,7 @@ Hooks.once("init", () => {
         let healed=0, poisonCleared=0, blocked=0;
         for (const a of adventurers) {
           const updates={};
-          if (a.system.path !== "corrupted" && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0 || a.system.poisonTerminal)) {
+          if (a.system.path !== "corrupted" && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
             updates["system.poisonMarks"]=0; updates["system.poisonActive"]=false; updates["system.poisonTerminal"]=false; poisonCleared++;
           }
           if (a.system.path !== "corrupted" && !this._healingBlocked(a)) {
@@ -4140,8 +4328,8 @@ Hooks.once("init", () => {
         await this.actor.update({"system.strikes.max":max+bonus,"system.strikes.value":cur+bonus,"system.sammichTempStrikeBonus":bonus});
         applied.push("Egg Sammich added +2 temporary Strikes");
       }
-      if (presets.includes("froggyFlatbread") && (this.actor.system.poisonActive || Number(this.actor.system.poisonMarks??0)>0 || this.actor.system.poisonTerminal)) {
-        await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonTerminal":false});
+      if (presets.includes("froggyFlatbread") && (this.actor.system.poisonActive || Number(this.actor.system.poisonMarks??0)>0)) {
+        await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false});
         applied.push("Froggy Flatbread removed existing Poison and grants immunity for the day");
       }
       if (presets.includes("champion")) applied.push("Champion Sammich will add 1 Boon to Miraculous Saves");
@@ -4203,9 +4391,21 @@ Hooks.once("init", () => {
         const max = Number(this.actor.system.strikes?.max ?? value);
         value = Math.max(0, Math.min(value, max));
       }
-      if (path === "poisonMarks") value = Math.max(0, Math.min(3, value));
+      if (path === "poisonMarks") value = Math.max(0, value);
       if (["karma", "heroDice", "supplies.value"].includes(path)) value = Math.max(0, value);
-      await this.actor.update({[`system.${path}`]: value});
+      const adjustUpdates = {[`system.${path}`]: value};
+      if (path === "poisonMarks") {
+        adjustUpdates["system.poisonActive"] = value > 0;
+        if (value === 0) {
+          adjustUpdates["system.poisonDays"] = 0;
+          adjustUpdates["system.poisonDailySaveUsed"] = false;
+          adjustUpdates["system.poisonDead"] = false;
+          adjustUpdates["system.poisonCurePending"] = false;
+        } else if (Number(this.actor.system.poisonDays ?? 0) < 1) {
+          adjustUpdates["system.poisonDays"] = 1;
+        }
+      }
+      await this.actor.update(adjustUpdates);
       if (path === "strikes.value" && value <= 0 && this.actor.type === "adventurer" && this.actor.system.path === "corrupted" && !this.actor.system.corruptedTransformed) {
         await this.actor.update({"system.corruptedTransformed":true});
         await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}), content:mossCard("A Deal Kept", `<p><strong>${this.actor.name}</strong> has reached 0 Strikes and becomes a Hollow Tongue. The character is no longer under player control.</p>`, "danger")});
@@ -4260,6 +4460,57 @@ async function ensureToHitDefaults() {
     }
   }
   if (updates.length) await Promise.allSettled(updates);
+}
+
+async function ensureV024CoreMigration() {
+  if (!game.user?.isGM) return;
+  const targetVersion = "0.2.5";
+  if (game.settings.get(SYSTEM_ID, "v024CoreMigration") === targetVersion) return;
+
+  for (const actor of game.actors ?? []) {
+    if (actor.type === "adventurer") {
+      const s = actor.system ?? {};
+      const old = s.supplyEffects ?? {};
+      const migratedEffects = {
+        starving: Math.max(0, Number(old.starving ?? old.hunger ?? 0)),
+        fatigued: Boolean(old.fatigued),
+        noAmmo: Boolean(old.noAmmo),
+        damagedEquipment: Boolean(old.damagedEquipment),
+        hollow: Boolean(old.hollow ?? old.brokenSpirits),
+        brokenSpirits: Boolean(old.faithless)
+      };
+      const marks = Math.max(0, Number(s.poisonMarks ?? 0));
+      const legacyTerminal = Boolean(s.poisonTerminal);
+      const active = Boolean(s.poisonActive) || marks > 0 || legacyTerminal;
+      await actor.update({
+        "system.supplyEffects": migratedEffects,
+        "system.poisonMarks": marks,
+        "system.poisonActive": active,
+        "system.poisonDays": Number.isFinite(Number(s.poisonDays)) && Number(s.poisonDays) > 0 ? Number(s.poisonDays) : (legacyTerminal ? 3 : (active ? 1 : 0)),
+        "system.poisonDailySaveUsed": s.poisonDailySaveUsed ?? active,
+        "system.poisonDead": Boolean(s.poisonDead),
+        "system.poisonTerminal": false
+      });
+    }
+
+    if (actor.type === "party") {
+      const oldText = String(actor.system?.supplyPenalties ?? "");
+      const migratedText = oldText.split("\n").filter(Boolean).map(line => {
+        if (line.startsWith("Hunger")) return line.replace(/^Hunger/, "Starving");
+        if (line.startsWith("Faithless")) return line.replace(/^Faithless/, "Broken Spirits");
+        if (line.startsWith("Broken Spirits")) return line.replace(/^Broken Spirits/, "Hollow");
+        return line;
+      }).join("\n");
+      await actor.update({
+        "system.supplyPenalties": migratedText,
+        "system.starvingStacks": Math.max(0, Number(actor.system?.starvingStacks ?? actor.system?.hungerStacks ?? 0)),
+        "system.hungerStacks": 0
+      });
+    }
+  }
+
+  await game.settings.set(SYSTEM_ID, "v024CoreMigration", targetVersion);
+  ui.notifications.info("Moss & Stone v0.2.5: v0.24 Core Mechanics migration complete.");
 }
 
 async function ensureStarterItemFolder(name) {
@@ -4444,7 +4695,8 @@ Hooks.once("ready", async () => {
   });
   try {
     await ensurePrototypeTokenDefaults();
-  await ensureToHitDefaults();
+    await ensureToHitDefaults();
+    await ensureV024CoreMigration();
     await installStarterItems();
   } catch (error) {
     console.error("Moss and Stone | Failed to install starter items", error);
