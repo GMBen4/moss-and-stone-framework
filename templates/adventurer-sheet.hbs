@@ -81,7 +81,7 @@
         <button type="button" data-attack="bane">Attack + Bane</button>
       </div>
     </div>
-    <p class="rules-note">Attack Style lets the sheet apply only clear, context-free bonuses such as training, Mole claws, Barbarian large weapons, polearms, mounted ranged attacks, and Specialist crit ranges. Use the + Boon / + Bane buttons for situational modifiers.</p>
+    <p class="rules-note">Attack Style lets the sheet apply only clear, context-free bonuses such as training, Barbarian melee weapons, polearms, mounted ranged attacks, and Specialist crit ranges. Use the + Boon / + Bane buttons for situational modifiers.</p>
   </section>
 
   {{#if isFrogTosser}}
@@ -376,7 +376,8 @@
           <button type="button" data-moss-medic-action="edible" {{#if system.mossEdibleHealingPending}}disabled{{/if}}>Edible Healing — Spend 3 Moss</button>
         </div>
         {{#if poisonCurePending}}<div class="status-note"><strong>Absorption:</strong> Poison cure is pending after the next night's sleep.</div>{{/if}}
-        <p class="rules-note">For Heal with Moss or Absorption, target one Adventurer token. With no target selected, the Moss Medic targets themself. Safe Zones refill the bag to 6 uses. A night's sleep resets Regrowth and Prayer for the new day.</p>
+        {{#if system.mossEdibleHealingPending}}<div class="status-note">Moss meal prepared for the next Night Without Supplies.</div>{{/if}}
+        <p class="rules-note">Edible Healing spends three Moss uses when the Party is out of Supplies; resolve the night on the Party sheet. For Heal with Moss or Absorption, target one Adventurer token. With no target selected, the Moss Medic targets themself. Safe Zones refill the bag to 6 uses. A night's sleep resets Regrowth and Prayer for the new day.</p>
       </section>
       {{/if}}
 
