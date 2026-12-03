@@ -1,8 +1,8 @@
 {
   "id": "moss-and-stone-framework",
   "title": "Moss & Stone",
-  "description": "Independent Woodland-inspired modernization of Moss & Stone for EZD6 v1.9.1.",
-  "version": "0.2.4",
+  "description": "GMBen Framework implementation of Moss & Stone, updated for the official tabletop rules v0.24.",
+  "version": "0.2.5",
   "compatibility": {
     "minimum": "14",
     "verified": "14.369"
@@ -35,6 +35,6 @@
     }
   },
   "url": "https://github.com/GMBen4/moss-and-stone-framework",
-  "manifest": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.4/system.json",
-  "download": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.4/moss-and-stone-framework-v0.2.4.zip"
+  "manifest": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.5/system.json",
+  "download": "https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.5/moss-and-stone-framework-v0.2.5.zip"
 }
