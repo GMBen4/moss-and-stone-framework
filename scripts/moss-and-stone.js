@@ -1,6 +1,6 @@
 import {registerGMTool} from './gm-tool-launcher.mjs';
 const SYSTEM_ID = "moss-and-stone-framework";
-const SYSTEM_VERSION = "0.2.5";
+const SYSTEM_VERSION = "0.2.6";
 const STARTER_ITEM_LIBRARY_VERSION = "1.6.0";
 
 function mossCard(title, body, tone = "") {
@@ -63,6 +63,14 @@ async function mossConfirmShieldRetaliation() {
 
 function mossFightingHollow() {
   return Boolean(game.combat?.started && Array.from(game.combat.combatants ?? []).some(c => mossIsHollow(c.actor)));
+}
+
+function mossPredatorPathAccess(path, state, hollowEyes, hollowTongue, scarred) {
+  const hollow = Boolean(hollowEyes || hollowTongue);
+  return {
+    karma: !scarred && ((path === "priest" && hollow) || (state !== "loss" && !hollowTongue)),
+    predator: state === "win" || (path === "hollowTongueHunter" && hollow)
+  };
 }
 
 function mossKarmaBlocked(actor) {
@@ -1705,7 +1713,6 @@ Hooks.once("init", () => {
         context.inclination2Rules = INCLINATIONS[this.actor.system.inclination2]?.rules ?? "";
         context.inclination3Rules = INCLINATIONS[this.actor.system.inclination3]?.rules ?? "";
         context.predatorAbilityRules = PREDATOR_ABILITIES[this.actor.system.predatorAbility]?.rules ?? "";
-        context.inclinationsDisabled = false;
         const effects = this.actor.system.supplyEffects ?? {};
         const effectLabels = [];
         if (Number(effects.starving ?? 0) > 0) effectLabels.push(`Starving x${Number(effects.starving)}: maximum Strikes reduced by ${Number(effects.starving)}`);
@@ -2940,10 +2947,10 @@ Hooks.once("init", () => {
           if (action === "not-today-karma") {
             const karma=Number(s.karma??0); if (karma<5) return ui.notifications.warn("Not Today! needs 5 Karma to avoid breaking the shield.");
             await this.actor.update({"system.karma":karma-5,"system.shieldNotTodayUsed":true});
-            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round and spends <strong>5 Karma</strong> to keep the shield intact.</p><p><small>Ignore attack damage to the protected character for this round. Area/cleave absorption still requires narrative approval.</small></p>`,"success")});
+            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round and spends <strong>5 Karma</strong> to keep the shield intact.</p><p><small>The RR resolves prevention manually before accepting pending damage. The ability may be declared after damage is rolled; area/cleave absorption requires narrative approval.</small></p>`,"success")});
           } else {
             await this.actor.update({"system.shieldIntact":false,"system.shieldNotTodayUsed":true});
-            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round. The shield is <strong>destroyed</strong>.</p><p>All absorbed damage is reflected to the attacker. Track the absorbed amount during the round and apply it to the attacker when the protection ends.</p><p><small>Extra Defense, Shield Expertise and Staying Alive are inactive until a new shield is found.</small></p>`,"danger")});
+            await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Not Today!",`<p><strong>${this.actor.name}</strong> protects <strong>${ally.name}</strong> from all attack damage for one round. The shield is <strong>destroyed</strong>.</p><p>All absorbed damage is reflected to the attacker. The RR resolves prevention and reflection manually, including suitable area/cleave attacks and hits whose damage has already been rolled.</p><p><small>Extra Defense, Shield Expertise and Staying Alive are inactive until a new shield is found.</small></p>`,"danger")});
           }
           return this.render(false);
         }
@@ -2962,9 +2969,7 @@ Hooks.once("init", () => {
       }
       if (s.path === "hollowTongueHunter") {
         if (action === "nimble") {
-          let boons=1; const notes=["Nimble: +1 Boon because the Miraculous Save is performed with a jumping action"];
-          if (mossFightingHollow()) { boons+=1; notes.push("Legendary: +1 Boon against The Hollow"); }
-          return this._rollTargetPool("Nimble — Jumping Miraculous Save",Number(s.miraculousSave??6),boons,0,notes);
+          return this._rollMiraculousSave(false,true);
         }
         if (action === "jump") {
           if (s.hunterAirborne) return ui.notifications.warn("The Hollow Hunter is already airborne. Use Crash Down on the next turn.");
@@ -3221,10 +3226,11 @@ Hooks.once("init", () => {
       if (kind === "forage") return this._rollForage(event.currentTarget.dataset.rollMode || "normal");
     }
 
-    async _rollMiraculousSave(shieldAssisted = false) {
+    async _rollMiraculousSave(shieldAssisted = false, jumpAssisted = false) {
       const s = this.actor.system;
         let boons = shieldAssisted ? 1 : 0;
         const notes = shieldAssisted ? ["Staying Alive: shield-assisted Miraculous Save"] : [];
+        if (jumpAssisted) { boons += 1; notes.push("Nimble: jumping Miraculous Save"); }
         const incs = this._activeInclinations();
         const sammiches = this._activeSammichPresets();
         if (this.actor.type === "adventurer" && s.species === "hare") { boons += 1; notes.push("Lucky Rabbit Feet: +1 Boon"); }
@@ -3235,7 +3241,7 @@ Hooks.once("init", () => {
         if (this.actor.type === "adventurer" && s.path === "hollowTongueHunter" && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon against The Hollow"); }
         const scarredMiraculousBoon = this.actor.type === "adventurer" ? this._scarredBoonCount("miraculous") : 0;
         if (scarredMiraculousBoon) { boons += scarredMiraculousBoon; notes.push(`Scarred: +${scarredMiraculousBoon} Miraculous Save Boon${scarredMiraculousBoon===1?"":"s"}`); }
-        return this._rollTargetPool("Miraculous Save", Number(s.miraculousSave ?? 6), boons, 0, notes);
+        return this._rollTargetPool(jumpAssisted ? "Nimble — Jumping Miraculous Save" : shieldAssisted ? "Staying Alive — Shield Miraculous Save" : "Miraculous Save", Number(s.miraculousSave ?? 6), boons, 0, notes);
     }
 
     async _onAttack(event) {
@@ -3824,15 +3830,12 @@ Hooks.once("init", () => {
       for (const combatant of adventurerCombatants) {
         const sourceActor = combatant.actor;
         const incs = this._activeInclinations(sourceActor);
-        let karmaAvailable = state !== "loss";
-        if (incs.includes("scarred")) karmaAvailable = false;
-        if (hollows.hollowTongue && sourceActor.system.path !== "priest") karmaAvailable = false;
-        if (hollowEncounter && sourceActor.system.path === "priest" && !incs.includes("scarred")) karmaAvailable = true;
+        const access = mossPredatorPathAccess(sourceActor.system.path,state,hollows.hollowEyes,hollows.hollowTongue,incs.includes("scarred"));
 
         const baseUpdate = {
           "system.predatorState": state,
-          "system.karmaAvailable": karmaAvailable,
-          "system.predatorAbilityActive": state === "win" || (hollowEncounter && sourceActor.system.path === "hollowTongueHunter"),
+          "system.karmaAvailable": access.karma,
+          "system.predatorAbilityActive": access.predator,
           "system.scholarTacticianPrimed": false
         };
         if (state === "loss" && sourceActor.system.predatorAbility === "crouchingCritter") baseUpdate["system.crouchingCritterPrimed"] = true;
