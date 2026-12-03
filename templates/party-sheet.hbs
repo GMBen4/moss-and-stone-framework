@@ -26,7 +26,7 @@
       <button type="button" data-party-action="resupply">Resupply at Safe Zone</button>
       <button type="button" data-party-action="safe-rest">Full Rest at Safe Zone</button>
     </div>
-    <p class="rules-note">Foraging finds 1 Supply on a kept 6; use Boon/Bane when the environment warrants it. Tier 1 resupplies to 2, Tier 2 to 4, Tier 3 to 10, plus 2 per Reptile Rider from Saddle Bags. A normal supplied rest heals 1 Strike; Safe Zone rest fully heals normal Adventurers. Corrupted Adventurers use their special daily recovery instead.</p>
+    <p class="rules-note">Foraging finds 1 Supply on a kept 6; use Boon/Bane when the environment warrants it. Tier 1 resupplies to 2, Tier 2 to 4, Tier 3 to 8, plus 2 per Reptile Rider from Saddle Bags. A normal supplied rest heals 1 Strike; Safe Zone rest fully heals normal Adventurers. Corrupted Adventurers use their special daily recovery instead.</p>
   </section>
 
 
@@ -34,10 +34,10 @@
     <h2>GM Scene Tools</h2>
     <div class="roll-bar">
       <button type="button" data-party-action="combat-summary">Post Encounter Snapshot</button>
-      <button type="button" data-party-action="end-scene">End Scene / Clear Scene Effects</button>
+      <button type="button" data-party-action="end-scene">Start New Scene</button>
     </div>
     <button type="button" data-party-action="identify-stones">Identify Party Whisper Stones at Safe Zone</button>
-    <p class="rules-note">End Scene resets Flaw use, scene-limited Whisper Stone effects, and Predator round state. Identification requires a Tier 2 or Tier 3 Safe Zone.</p>
+    <p class="rules-note">Start New Scene clears the previous scene’s temporary effects and applies Poison Karma loss: each Poisoned Adventurer loses Karma equal to their Poison Marks. Identification requires a Tier 2 or Tier 3 Safe Zone.</p>
     {{#if hasActiveCombat}}
       <div class="combat-roster">
         <h3>Active Encounter</h3>
