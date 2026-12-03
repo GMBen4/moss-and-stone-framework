@@ -1,6 +1,6 @@
 # Moss & Stone — Framework Edition
 
-**v0.2.4 · Showcase-ready pre-release**
+**v0.2.5 · Official v0.24 Core Mechanics test build**
 
 A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules engine. Framework Edition carries forward the original game mechanics and adds a customizable presentation layer. It has its own system ID, `moss-and-stone-framework`, and can be installed alongside the [original Foundry system](https://github.com/GMBen4/moss-and-stone-foundry).
 
@@ -14,10 +14,10 @@ A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules 
 ## Installation
 
 1. In Foundry VTT Setup, open **Game Systems → Install System**.
-2. Paste the [v0.2.4 manifest URL](https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.4/system.json) into **Manifest URL** and select **Install**. While the repository is private, use the manual installation steps below.
-3. Create a new world using the `moss-and-stone-framework` system. Keep existing original-edition worlds on their original system ID. This build has no automatic world migration.
+2. Paste the [v0.2.5 manifest URL](https://github.com/GMBen4/moss-and-stone-framework/releases/download/v0.2.5/system.json) into **Manifest URL** and select **Install**. While the repository is private, use the manual installation steps below.
+3. Create a new world using the `moss-and-stone-framework` system. Keep existing original-edition worlds on their original system ID. Existing Framework Edition worlds receive a one-time v0.24 Core Mechanics migration when opened by a GM. The migration preserves existing character/party state while remapping legacy Poison and Supply fields.
 
-For manual installation, download `moss-and-stone-framework-v0.2.4.zip` from the [v0.2.4 release](https://github.com/GMBen4/moss-and-stone-framework/releases/tag/v0.2.4) while signed in to an account with repository access. Extract the included `moss-and-stone-framework` folder into Foundry's user data directory under `Data/systems/`. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists, then restart Foundry.
+For manual installation, download `moss-and-stone-framework-v0.2.5.zip` from the [v0.2.5 release](https://github.com/GMBen4/moss-and-stone-framework/releases/tag/v0.2.5) while signed in to an account with repository access. Extract the included `moss-and-stone-framework` folder into Foundry's user data directory under `Data/systems/`. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists, then restart Foundry.
 
 ## Themes and accessibility
 
