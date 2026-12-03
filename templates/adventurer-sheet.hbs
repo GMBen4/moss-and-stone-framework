@@ -137,8 +137,8 @@
     </div>
     {{#if automaticAbilityNotes}}<label>Automatic Ability Effects<textarea class="reference-text compact-reference" readonly>{{automaticAbilityNotes}}</textarea></label>{{/if}}
     {{#if itemSceneEffectsText}}<div class="active-sammich"><strong>Item Scene Effects: {{itemSceneEffectsText}}</strong><button type="button" data-clear-item-scene-effects>Clear at End of Scene</button></div>{{/if}}
-    {{#if system.poisonActive}}<div class="danger-status"><strong>POISONED:</strong> 1 Bane on all actions except Armor and Miraculous Saves. Attack rolls apply this automatically.</div>{{/if}}
-    {{#if system.poisonTerminal}}<div class="danger-status"><strong>TERMINAL POISON:</strong> cannot be cured; death occurs on the next sleep.</div>{{/if}}
+    {{#if system.poisonActive}}<div class="danger-status"><strong>POISONED:</strong> {{system.poisonMarks}} Poison Mark(s). Lose that much Karma at the beginning of each scene. Poison Day {{system.poisonDays}}; a Daily Poison Save may be attempted once each day.</div>{{/if}}
+    {{#if system.poisonDead}}<div class="danger-status"><strong>POISON — DECEASED:</strong> this critter remained Poisoned through the end of the third day and perished in their sleep.</div>{{/if}}
     {{#if supplyEffectsText}}<label>Travel Penalties<textarea class="reference-text compact-reference" readonly>{{supplyEffectsText}}</textarea></label>{{/if}}
     {{#if brokenSpiritsActive}}<label>Broken Spirits — Lost Inclination<select name="system.suppressedInclination">{{#each suppressedInclinationOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
     {{#if damagedEquipmentCritVulnerable}}<div class="danger-status"><strong>DAMAGED EQUIPMENT:</strong> Armor was already 6+, so enemies crit you on 5+ until you rest at a Safe Zone.</div>{{/if}}
