@@ -259,6 +259,43 @@ async function mossApplyWhisperActorEffectAsGM(actorRef, effectKey, value = true
   return true;
 }
 
+async function mossResolvePartyActor(actorRef) {
+  if (!actorRef) return null;
+  try {
+    const doc = await fromUuid(actorRef);
+    const actor = doc?.documentName === "Actor" || doc?.type === "party" ? doc : doc?.actor;
+    return actor?.type === "party" ? actor : null;
+  } catch (err) {
+    console.warn("Moss and Stone | Could not resolve Party Actor", err);
+    return null;
+  }
+}
+
+async function mossRequestPartyAction(actorRef, action) {
+  const partyActor = await mossResolvePartyActor(actorRef);
+  if (!partyActor) return false;
+
+  if (game.user?.isGM) {
+    await partyActor.sheet?._runPartyAction?.(action);
+    return true;
+  }
+
+  const gm = Array.from(game.users ?? []).find(u => u.active && u.isGM);
+  if (!gm) {
+    ui.notifications.warn("This shared Party action needs an active GM.");
+    return false;
+  }
+
+  game.socket?.emit(`system.${SYSTEM_ID}`, {
+    type: "partyAction",
+    gmId: gm.id,
+    requesterId: game.user?.id,
+    actorRef: partyActor.uuid,
+    action: String(action ?? "")
+  });
+  return true;
+}
+
 async function mossRequestWhisperActorEffect(actorRef, effectKey, value = true) {
   const actor = await mossResolveActorReference(actorRef);
   if (!actor || actor.type !== "adventurer") return false;
@@ -1355,7 +1392,28 @@ class MossOracle extends foundry.applications.api.HandlebarsApplicationMixin(fou
       };
     }).sort((a,b) => a.name.localeCompare(b.name));
 
-    return {...data, sceneName: scene?.name ?? "No Scene", adventurers, npcs};
+    const partyActor = game.actors?.find(a => a.type === "party") ?? null;
+    const combat = game.combat;
+    const combatActors = Array.from(combat?.combatants ?? []).map(c => c.actor).filter(Boolean);
+    const combatRoster = combatActors.map(a => ({
+      name: a.name,
+      typeLabel: a.type === "adventurer" ? "Adventurer" : a.type === "enemy" ? "NPC" : a.type,
+      strikes: Number(a.system?.strikes?.value ?? 0),
+      maxStrikes: Number(a.system?.strikes?.max ?? 0),
+      predatorDice: Number(a.system?.predatorDice ?? 1)
+    }));
+
+    return {
+      ...data,
+      sceneName: scene?.name ?? "No Scene",
+      adventurers,
+      npcs,
+      hasParty: Boolean(partyActor),
+      partyActorUuid: partyActor?.uuid ?? "",
+      predatorRoundLabel: partyActor?.system?.predatorRoundStatus || "No Predator Round resolved yet.",
+      hasActiveCombat: Boolean(combat?.started && combatRoster.length),
+      combatRoster
+    };
   }
 
   async _onRender(context, options) {
@@ -1368,14 +1426,14 @@ class MossOracle extends foundry.applications.api.HandlebarsApplicationMixin(fou
       const token = canvas?.scene?.tokens?.get(ev.currentTarget.dataset.oracleOpenToken);
       token?.actor?.sheet?.render(true);
     }));
-    root.querySelectorAll("[data-oracle-new-scene]").forEach(el => el.addEventListener("click", async ev => {
+    root.querySelectorAll("[data-oracle-party-action]").forEach(el => el.addEventListener("click", async ev => {
       if (!game.user?.isGM) return;
       ev.preventDefault();
       const partyActor = game.actors?.find(a => a.type === "party");
-      if (!partyActor) return ui.notifications.warn("Create a Party Actor to use the New Scene automation.");
+      if (!partyActor) return ui.notifications.warn("Create a Party Actor to use these GM controls.");
       ev.currentTarget.disabled = true;
       try {
-        await partyActor.sheet._endScene();
+        await partyActor.sheet?._runPartyAction?.(ev.currentTarget.dataset.oraclePartyAction);
       } finally {
         ev.currentTarget.disabled = false;
         if (this.rendered) await this.render({force:false});
@@ -2984,6 +3042,9 @@ Hooks.once("init", () => {
       else if (field.type === "number") value = field.value === "" ? null : Number(field.value);
       else value = field.value;
       await this.actor.update({[path]: value});
+      if (this.actor.type === "party" && path === "system.safeZoneTier" && Number(value) >= 2) {
+        await mossRequestPartyAction(this.actor.uuid, "enter-safe-zone");
+      }
     }
 
     async _rollNpcAttackArmorResponse({message, npcName, attackName, npcResult, damage, targetTokenUuid, attackerTokenUuid}) {
@@ -3543,6 +3604,11 @@ Hooks.once("init", () => {
     async _onPartyAction(event) {
       event.preventDefault();
       const action = event.currentTarget.dataset.partyAction;
+      if (this.actor.type !== "party" || !action) return;
+      return mossRequestPartyAction(this.actor.uuid, action);
+    }
+
+    async _runPartyAction(action) {
       if (this.actor.type !== "party") return;
       if (action === "predator-round") return this._resolvePredatorRound();
       if (action === "guarantee-predator") return this._guaranteePredatorRound();
@@ -3553,6 +3619,20 @@ Hooks.once("init", () => {
       if (action === "end-scene") return this._endScene();
       if (action === "identify-stones") return this._identifyPartyWhisperStones();
       if (action === "combat-summary") return this._postCombatSummary();
+      if (action === "enter-safe-zone") {
+        const tier = Number(this.actor.system.safeZoneTier ?? 0);
+        const adventurers = this._playerAdventurers();
+        const cured = await this._curePoisonAtSafeZone(adventurers, tier);
+        if (cured) {
+          await ChatMessage.create({
+            speaker: ChatMessage.getSpeaker({actor:this.actor}),
+            content: mossCard(`Tier ${tier} Safe Zone`, `<p>Safe Zone treatment cures Poison for <strong>${cured}</strong> Adventurer${cured===1?"":"s"}.</p>`, "success")
+          });
+          ui.notifications.info(`Tier ${tier} Safe Zone cured Poison for ${cured} Adventurer${cured===1?"":"s"}.`);
+        }
+        this.render(false);
+        return cured;
+      }
     }
 
     async _endScene() {
@@ -3980,7 +4060,8 @@ Hooks.once("init", () => {
         else if ([a.system.activeSammichPreset,a.system.activeSammichSecondaryPreset].includes("ghostPepper")) {
           // Ghost Pepper Stack blocks healing until the following day.
         } else {
-          await a.update({"system.strikes.value": Number(a.system.strikes?.max ?? a.system.strikes?.value ?? 0)});
+          const maxStrikes = Math.max(0, Number(a.system.strikes?.max ?? 0));
+          await a.update({"system.strikes.value": maxStrikes});
         }
       }
 
@@ -4649,6 +4730,17 @@ Hooks.once("ready", async () => {
     if (data.type === "applyStrikeDamage") {
       if (!game.user?.isGM || game.user.id !== data.gmId) return;
       await mossApplyStrikeDamageAsGM(data.tokenUuid, data.amount);
+      return;
+    }
+    if (data.type === "partyAction") {
+      if (!game.user?.isGM || game.user.id !== data.gmId) return;
+      const requester = game.users?.get?.(data.requesterId);
+      const partyActor = await mossResolvePartyActor(data.actorRef);
+      const allowed = new Set(["rest-supply","safe-rest","resupply","no-supply","enter-safe-zone","predator-round","guarantee-predator","end-scene","identify-stones","combat-summary"]);
+      const action = String(data.action ?? "");
+      if (!requester || !partyActor || !allowed.has(action)) return;
+      if (!partyActor.testUserPermission?.(requester, "OWNER")) return;
+      await partyActor.sheet?._runPartyAction?.(action);
       return;
     }
     if (data.type === "combatTakeTurn") {
