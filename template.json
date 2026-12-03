@@ -126,7 +126,8 @@
       "poisonDays": 0,
       "poisonDailySaveUsed": false,
       "poisonDead": false,
-      "mossEdibleHealingPending": false
+      "mossEdibleHealingPending": false,
+      "frogTargetTokenUuid": ""
     },
     "enemy": {
       "templates": [
