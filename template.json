@@ -125,7 +125,8 @@
       "hunterAirborne": false,
       "poisonDays": 0,
       "poisonDailySaveUsed": false,
-      "poisonDead": false
+      "poisonDead": false,
+      "mossEdibleHealingPending": false
     },
     "enemy": {
       "templates": [
@@ -139,7 +140,8 @@
       "harvesterPoisonBane": false,
       "frogPesterOwnerUuid": "",
       "frogPesterOwnerName": "",
-      "attacks": []
+      "attacks": [],
+      "isCritter": false
     },
     "party": {
       "templates": [
