@@ -3,6 +3,7 @@
     <div class="oracle-heading">
       <h2>Moss & Stone Oracle</h2>
       <p>Current Scene: <strong>{{sceneName}}</strong> • GM overview and random rewards.</p>
+      <button type="button" data-oracle-new-scene>Start New Scene</button>
     </div>
   </header>
 
@@ -13,7 +14,7 @@
       <div class="oracle-row oracle-pc-row">
         <button type="button" class="oracle-actor" data-oracle-open-token="{{tokenId}}" title="Open {{name}}">
           <img src="{{img}}" alt="">
-          <span class="oracle-actor-text"><strong>{{name}}</strong>{{#if path}}<small>{{path}}</small>{{/if}}</span>
+          <span class="oracle-actor-text"><strong>{{name}}</strong>{{#if path}}<small>{{path}}</small>{{/if}}{{#if poisonActive}}<small>Poison: {{poisonMarks}} mark(s) • Day {{poisonDays}}</small>{{/if}}</span>
         </button>
         <div class="oracle-strikes"><span>Strikes</span><strong>{{strikes}} / {{maxStrikes}}</strong></div>
         <div class="oracle-rewards">
