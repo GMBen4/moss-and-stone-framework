@@ -1799,7 +1799,7 @@ Hooks.once("init", () => {
 
     _activeInclinations(actor = this.actor) {
       const s = actor.system;
-      const suppressed = s.supplyEffects?.brokenSpirits ? String(s.suppressedInclination ?? "") : "";
+      const suppressed = s.supplyEffects?.hollow ? String(s.suppressedInclination ?? "") : "";
       return this._allInclinations(actor).filter(i => i !== suppressed);
     }
 
@@ -3556,7 +3556,12 @@ Hooks.once("init", () => {
     }
 
     async _endScene() {
-      const adventurers = this._playerAdventurers();
+      const adventurers = [];
+      const addSceneAdventurer = actor => {
+        if (!actor || actor.type !== "adventurer") return;
+        if (!adventurers.some(a => a.uuid === actor.uuid)) adventurers.push(actor);
+      };
+      for (const token of (canvas?.scene?.tokens ?? [])) addSceneAdventurer(token.actor);
       const poisonLosses = [];
 
       for (const a of adventurers) {
@@ -3796,6 +3801,7 @@ Hooks.once("init", () => {
       let cured = 0;
       for (const a of adventurers) {
         if (!a || a.type !== "adventurer") continue;
+        if (a.system.poisonDead) continue;
         if (!(a.system.poisonActive || Number(a.system.poisonMarks ?? 0) > 0)) continue;
         await a.update({
           "system.poisonMarks":0,
@@ -4015,13 +4021,12 @@ Hooks.once("init", () => {
 
       let existing = String(this.actor.system.supplyPenalties ?? "").split("\n").filter(Boolean);
       const labels = ["Starving","Fatigued","No Ammo","Damaged Equipment","Hollow","Broken Spirits"];
-      let roll, result, label, tries = 0;
+      let roll, result, label;
       do {
         roll = await (new Roll("1d6")).evaluate();
         result = Number(roll.total);
         label = labels[result - 1];
-        tries++;
-      } while (result !== 1 && existing.some(x => x.startsWith(label)) && tries < 30);
+      } while (result !== 1 && existing.some(x => x.startsWith(label)));
 
       const partyUpdates = {};
       if (result === 1) {
@@ -4057,16 +4062,7 @@ Hooks.once("init", () => {
         }
         if (result === 5) {
           e.hollow = true;
-          if (!a.system.suppressedInclination) {
-            const lost = this._allInclinations(a)[0] ?? "";
-            updates["system.suppressedInclination"] = lost;
-            if (lost === "toughHide") {
-              const mx = Math.max(0, Number(a.system.strikes?.max ?? 0) - 1);
-              updates["system.strikes.max"] = mx;
-              updates["system.strikes.value"] = Math.min(Number(a.system.strikes?.value ?? 0), mx);
-            }
-            if (lost === "predator") updates["system.predatorDice"] = Math.max(1, Number(a.system.predatorDice ?? 1) - 1);
-          }
+          updates["system.suppressedInclination"] = "";
         }
         if (result === 6) e.brokenSpirits = true;
 
@@ -4080,7 +4076,7 @@ Hooks.once("init", () => {
         2:"Strength-related tasks and Melee Attacks gain 1 Bane.",
         3:"Ranged Attacks are impossible.",
         4:"Armor Save target worsens by +1. If Armor was already 6+, enemy crits and crit confirmations succeed on 5+.",
-        5:"Lose 1 Inclination of your choice until a Safe Zone.",
+        5:"Lose 1 Inclination of your choice until a Safe Zone. Choose it on each affected Adventurer sheet.",
         6:"Hero Dice cannot be used until a Safe Zone."
       }[result];
 
@@ -4275,7 +4271,7 @@ Hooks.once("init", () => {
         let healed=0, poisonCleared=0, blocked=0;
         for (const a of adventurers) {
           const updates={};
-          if (a.system.path !== "corrupted" && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
+          if (a.system.path !== "corrupted" && !a.system.poisonDead && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
             updates["system.poisonMarks"]=0; updates["system.poisonActive"]=false; updates["system.poisonDays"]=0; updates["system.poisonDailySaveUsed"]=false; updates["system.poisonDead"]=false; updates["system.poisonTerminal"]=false; updates["system.poisonCurePending"]=false; poisonCleared++;
           }
           if (a.system.path !== "corrupted" && !this._healingBlocked(a)) {
