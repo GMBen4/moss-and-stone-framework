@@ -36,9 +36,21 @@ function mossHeroDiceBlocked(actor) {
   return enemies.some(a => Boolean(a.system?.isHollowEyes) || Boolean(a.system?.isHollowTongue));
 }
 
+function mossAttackTokenDocument(actor) {
+  if (actor?.token) return actor.token.document ?? actor.token;
+  const sceneTokens = Array.from(canvas?.scene?.tokens ?? []);
+  const controlled = Array.from(canvas?.tokens?.controlled ?? []).filter(t => t.actor?.id === actor?.id);
+  if (controlled.length === 1) return controlled[0].document;
+  const matching = sceneTokens.filter(t => t.actor?.uuid === actor?.uuid || t.actorId === actor?.id);
+  return matching.length === 1 ? matching[0] : null;
+}
+
 function mossPesterApplies(enemy, defender) {
   const d = defender?.system;
-  return Boolean(defender?.type === "adventurer" && d?.path === "frogTosser" && d.frogStatus === "onTarget" && d.frogMode === "pester" && d.frogTargetUuid === enemy?.uuid);
+  if (!(defender?.type === "adventurer" && d?.path === "frogTosser" && d.frogStatus === "onTarget" && d.frogMode === "pester")) return false;
+  const token = mossAttackTokenDocument(enemy);
+  if (d.frogTargetTokenUuid) return token?.uuid === d.frogTargetTokenUuid;
+  return d.frogTargetUuid === enemy?.uuid || d.frogTargetUuid === token?.actor?.uuid;
 }
 
 function mossIsHollow(actor) {
@@ -287,6 +299,15 @@ async function mossResolvePartyActor(actorRef) {
     console.warn("Moss and Stone | Could not resolve Party Actor", err);
     return null;
   }
+}
+
+async function mossRequestPathTreatment(actor, target, action) {
+  const gm = Array.from(game.users ?? []).find(u => u.active && u.isGM);
+  if (!gm) return ui.notifications.warn("Treating an Adventurer you do not own requires an active GM.");
+  game.socket?.emit(`system.${SYSTEM_ID}`, {
+    type:"pathTreatment",gmId:gm.id,requesterId:game.user?.id,
+    actorRef:actor.uuid,targetRef:target.uuid,action
+  });
 }
 
 async function mossRequestPartyAction(actorRef, action) {
@@ -1702,10 +1723,10 @@ Hooks.once("init", () => {
         const activeCombatActorsForKarma = game.combat?.combatants?.map(c => c.actor).filter(Boolean) ?? [];
         const hollowTongueForKarma = activeCombatActorsForKarma.some(a => a.type === "enemy" && Boolean(a.system.isHollowTongue));
         const scarredForKarma = this._activeInclinations().includes("scarred");
-        context.karmaStateLabel = scarredForKarma ? "LOCKED — SCARRED" : hollowTongueForKarma && this.actor.system.path !== "priest" ? "LOCKED — HOLLOW TONGUE" : this.actor.system.predatorState ? (this.actor.system.karmaAvailable ? "AVAILABLE" : "LOCKED") : "NORMAL";
+        context.karmaStateLabel = scarredForKarma ? "LOCKED — SCARRED" : this.actor.system.path === "priest" && mossFightingHollow() ? "AVAILABLE — RIGHTEOUS FURY" : hollowTongueForKarma && this.actor.system.path !== "priest" ? "LOCKED — HOLLOW TONGUE" : this.actor.system.predatorState ? (this.actor.system.karmaAvailable ? "AVAILABLE" : "LOCKED") : "NORMAL";
         const predatorAbility = this.actor.system.predatorAbility;
         const predatorState = this.actor.system.predatorState;
-        context.predatorAbilityStateLabel = predatorAbility === "predatorPanic" && predatorState === "loss" ? "ACTIVE — Prey trigger" : predatorAbility === "crouchingCritter" && this.actor.system.crouchingCritterPrimed ? "PRIMED — next successful attack" : this.actor.system.predatorAbilityActive ? "ACTIVE" : predatorState ? "INACTIVE" : "NOT RESOLVED";
+        context.predatorAbilityStateLabel = this.actor.system.path === "hollowTongueHunter" && mossFightingHollow() ? "ACTIVE — MADE FOR THIS" : predatorAbility === "predatorPanic" && predatorState === "loss" ? "ACTIVE — Prey trigger" : predatorAbility === "crouchingCritter" && this.actor.system.crouchingCritterPrimed ? "PRIMED — next successful attack" : this.actor.system.predatorAbilityActive ? "ACTIVE" : predatorState ? "INACTIVE" : "NOT RESOLVED";
         context.attackStyleLabel = ({melee:"Melee Weapon",largeMelee:"Large / Two-Handed Melee",natural:"Natural / Bare Paws",polearm:"Polearm",ranged:"Ranged",mountedRanged:"Mounted Ranged",swarmStrike:"Swarm Strike (Ranged)"})[this.actor.system.attackStyle] ?? "Melee Weapon";
         const autoNotes = [];
         const incs = this._activeInclinations();
@@ -1713,6 +1734,8 @@ Hooks.once("init", () => {
         const activeEnemies = activeCombatActors.filter(a => a.type === "enemy");
         const hollowTongueActive = activeEnemies.some(a => Boolean(a.system.isHollowTongue));
         const hollowEyesActive = activeEnemies.some(a => Boolean(a.system.isHollowEyes));
+        if (this.actor.system.path === "hollowTongueHunter" && mossFightingHollow()) autoNotes.push("Made for This: Predator Ability access remains available while fighting The Hollow.");
+        if (this.actor.system.path === "priest" && mossFightingHollow() && !scarredForKarma) autoNotes.push("Righteous Fury: Karma is available while fighting The Hollow.");
         if (hollowTongueActive) autoNotes.push(this.actor.system.path === "priest" ? "Hollow Tongue present: Hero Dice are unavailable; Righteous Fury still permits Karma." : "Hollow Tongue present: Karma and Hero Dice are unavailable.");
         else if (hollowEyesActive) autoNotes.push("Hollow Eyes present: Hero Dice are unavailable.");
         if (incs.includes("scarred")) autoNotes.push(`Scarred: Karma can never be used on your rolls.${[this.actor.system.scarredBoon1,this.actor.system.scarredBoon2].filter(Boolean).length ? ` Chosen Boons: ${[this.actor.system.scarredBoon1,this.actor.system.scarredBoon2].filter(Boolean).join(", ")}.` : ""}`);
@@ -2111,7 +2134,7 @@ Hooks.once("init", () => {
       return true;
     }
 
-    async _onMossMedicAction(event) {
+    async _onMossMedicAction(event, targetOverride = null) {
       event.preventDefault();
       const action = event.currentTarget.dataset.mossMedicAction;
       if (this.actor.type !== "adventurer" || this.actor.system.path !== "mossMedic") return;
@@ -2143,8 +2166,9 @@ Hooks.once("init", () => {
 
       if (action === "absorption") {
         if (uses <= 0) return ui.notifications.warn("The Bag of Moss is empty.");
-        const target = this._mossMedicTarget();
-        if (!target) return;
+        const target = targetOverride ?? this._mossMedicTarget();
+        if (!target || target.type !== "adventurer") return;
+        if (!game.user?.isGM && !target.isOwner) return mossRequestPathTreatment(this.actor,target,"absorption");
         if (target.system.poisonDead) return ui.notifications.warn("Absorption cannot revive a deceased Adventurer.");
         if (target.system.poisonCurePending) return ui.notifications.warn("This Adventurer already has an Absorption cure pending.");
         const poisoned = Boolean(target.system.poisonActive) || Number(target.system.poisonMarks ?? 0) > 0;
@@ -2435,7 +2459,7 @@ Hooks.once("init", () => {
           }
         } catch (err) { console.warn("Moss & Stone | Could not clear prior Frog Pester target", err); }
       }
-      const updates = {"system.frogMode":"","system.frogTargetUuid":"","system.frogTargetName":""};
+      const updates = {"system.frogMode":"","system.frogTargetUuid":"","system.frogTargetTokenUuid":"","system.frogTargetName":""};
       if (setReady) updates["system.frogStatus"] = "ready";
       await this.actor.update(updates);
     }
@@ -2721,7 +2745,7 @@ Hooks.once("init", () => {
         if (!targetToken) return;
         await this._clearFrogAttachment({setReady:false});
         const target = targetToken.actor;
-        await this.actor.update({"system.frogStatus":"onTarget","system.frogMode":action,"system.frogTargetUuid":target.uuid,"system.frogTargetName":target.name});
+        await this.actor.update({"system.frogStatus":"onTarget","system.frogMode":action,"system.frogTargetUuid":target.uuid,"system.frogTargetTokenUuid":mossTokenUuidFromTarget(targetToken),"system.frogTargetName":target.name});
         const body = action === "pester"
           ? `<p><strong>${this.actor.name}</strong> sends their frog onto <strong>${target.name}</strong>.</p><p>While the frog remains there, ${target.name}'s attacks against ${this.actor.name} suffer <strong>1 Bane</strong>.</p><p><small>For automatic enemy attack handling, target ${this.actor.name}'s token before rolling the enemy's attack.</small></p>`
           : `<p><strong>${this.actor.name}</strong> sends their frog onto <strong>${target.name}</strong>.</p><p>${this.actor.name}'s attacks against ${target.name} <strong>crit and crit-confirm on 5+</strong>.</p><p><small>Target ${target.name}'s token before rolling the attack so Expose applies automatically.</small></p>`;
@@ -2735,9 +2759,8 @@ Hooks.once("init", () => {
         if (!targetToken) return;
         const target = targetToken.actor;
         await this._clearFrogAttachment({setReady:false});
-        const current = Number(target.system.strikes?.value ?? 0);
-        await target.update({"system.strikes.value":Math.max(0,current-1)});
-        await this.actor.update({"system.frogStatus":"knockedOut","system.frogMode":"","system.frogTargetUuid":"","system.frogTargetName":""});
+        await mossRequestStrikeDamage(mossTokenUuidFromTarget(targetToken),1);
+        await this.actor.update({"system.frogStatus":"knockedOut","system.frogMode":"","system.frogTargetUuid":"","system.frogTargetTokenUuid":"","system.frogTargetName":""});
         await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Sacrifice",`<p>After a failed Armor Save, <strong>${this.actor.name}'s frog</strong> takes the blow and deals <strong>1 Strike</strong> to <strong>${target.name}</strong>.</p><p>The frog is <strong>Knocked Out</strong> for the rest of the scene.</p>`,"success")});
         return this.render(false);
       }
@@ -2760,7 +2783,7 @@ Hooks.once("init", () => {
       return targets[0] ?? this.actor;
     }
 
-    async _onHarvesterAction(event) {
+    async _onHarvesterAction(event, targetOverride = null) {
       event.preventDefault();
       const action = event.currentTarget.dataset.harvesterAction;
       if (this.actor.type !== "adventurer" || this.actor.system.path !== "harvester") return;
@@ -2829,8 +2852,9 @@ Hooks.once("init", () => {
 
       if (action === "poison-removal") {
         if (game.combat?.started) return ui.notifications.warn("Poison Removal can only be used outside combat.");
-        const target=this._harvesterAdventurerTarget();
-        if (!target) return;
+        const target=targetOverride ?? this._harvesterAdventurerTarget();
+        if (!target || target.type !== "adventurer") return;
+        if (!game.user?.isGM && !target.isOwner) return mossRequestPathTreatment(this.actor,target,"poison-removal");
         if (!target.system.poisonActive && Number(target.system.poisonMarks??0)<=0) return ui.notifications.warn(`${target.name} is not currently Poisoned.`);
         if (target.system.poisonDead) return ui.notifications.warn("Poison Removal cannot revive a deceased Adventurer.");
         const tn=Math.max(2,Math.min(6,Number(this.actor.system.miraculousSave??6)));
@@ -2950,9 +2974,12 @@ Hooks.once("init", () => {
         }
         if (action === "crash") {
           if (!s.hunterAirborne) return ui.notifications.warn("Use Jump first; Crash Down occurs on the next turn.");
+          const landingTarget = mossSingleAttackTarget(this.actor);
+          if (!landingTarget) return ui.notifications.warn("Target exactly one NPC for Crash Down.");
           let strikes=1, confirms=[]; let confirming=true;
           while(confirming){ const r=await (new Roll("1d6")).evaluate(); const v=Number(r.total); confirms.push(v); if(v===6) strikes+=1; else confirming=false; await r.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard("Jump — Crit Confirmation",`<p>Confirmation roll: <strong>${v}</strong>${v===6?" — +1 Strike and roll again.":" — chain ends."}</p>`,v===6?"success":"quiet")}); }
           await this.actor.update({"system.hunterAirborne":false});
+          await mossRequestStrikeDamage(mossTokenUuidFromTarget(landingTarget),strikes);
           await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Jump — Crash Down",`<p><strong>${this.actor.name}</strong> crashes onto a Near or Far enemy. The landing automatically hits for a <strong>crit</strong>.</p><p>Damage: <strong>${strikes} Strike${strikes===1?"":"s"}</strong>. Confirmation rolls: ${confirms.join(", ")}.</p><p><small>This landing uses both movement and attack for the turn.</small></p>`,"success")});
           return this.render(false);
         }
@@ -3251,7 +3278,7 @@ Hooks.once("init", () => {
       if (this.actor.type === "adventurer") {
         if (isMelee && incs.includes("meleeTraining")) { trainedBoon = true; notes.push("Melee Training"); }
         if (isRanged && incs.includes("rangedTraining")) { trainedBoon = true; notes.push("Ranged Training"); }
-        if (s.path === "barbarian" && style === "largeMelee") { trainedBoon = true; notes.push("Everything is a Weapon"); }
+        if (s.path === "barbarian" && ["melee","largeMelee","polearm"].includes(style)) { trainedBoon = true; notes.push("Everything is a Weapon"); }
         if (s.path === "hollowTongueHunter" && style === "polearm") { trainedBoon = true; notes.push("Polearm Expert"); }
         if (s.path === "hollowTongueHunter" && isMelee && mossFightingHollow()) { boons += 1; notes.push("Legendary: +1 Boon to melee attacks against The Hollow"); }
         if (s.path === "reptileRider" && isRanged) { trainedBoon = true; notes.push("Ranger Training"); }
@@ -3301,8 +3328,8 @@ Hooks.once("init", () => {
         if (s.path === "reptileRider" && isRanged && s.reptileMounted) { critThreshold = 5; confirmThreshold = 5; notes.push("Mounted Calvary: mounted ranged attacks crit and confirm on 5+"); }
         else if (s.path === "reptileRider" && style === "mountedRanged" && !s.reptileMounted) { notes.push("Mounted Ranged selected while dismounted: Mounted Calvary is inactive"); }
         if (s.path === "frogTosser" && s.frogStatus !== "knockedOut" && s.frogMode === "expose" && s.frogTargetUuid) {
-          const targetActors = Array.from(game.user?.targets ?? []).map(t => t.actor).filter(Boolean);
-          if (targetActors.some(a => a.uuid === s.frogTargetUuid)) { critThreshold = Math.min(critThreshold,5); confirmThreshold = Math.min(confirmThreshold,5); notes.push(`Expose: crit and confirm on 5+ against ${s.frogTargetName || "frog target"}`); }
+          const exposed = s.frogTargetTokenUuid ? s.frogTargetTokenUuid === damageTargetTokenUuid : s.frogTargetUuid === damageTargetToken.actor?.uuid;
+          if (exposed) { critThreshold = Math.min(critThreshold,5); confirmThreshold = Math.min(confirmThreshold,5); notes.push(`Expose: crit and confirm on 5+ against ${s.frogTargetName || "frog target"}`); }
         }
         if (sammiches.includes("cloverClub")) { confirmThreshold = 5; notes.push("Clover Club: confirm on 5+"); }
         if (s.path === "shieldBearer" && isMelee) { critDisabled = true; notes.push("Unmovable: attacks cannot crit"); }
@@ -3633,6 +3660,7 @@ Hooks.once("init", () => {
           "system.frogStatus": a.system.path === "frogTosser" ? "ready" : (a.system.frogStatus ?? "ready"),
           "system.frogMode": "",
           "system.frogTargetUuid": "",
+          "system.frogTargetTokenUuid": "",
           "system.frogTargetName": "",
           "system.priestMiracleUsed": false,
           "system.priestMiracleLastPrayer": [],
@@ -4725,6 +4753,20 @@ Hooks.once("ready", async () => {
     if (data.type === "applyStrikeDamage") {
       if (!game.user?.isGM || game.user.id !== data.gmId) return;
       await mossApplyStrikeDamageAsGM(data.tokenUuid, data.amount);
+      return;
+    }
+    if (data.type === "pathTreatment") {
+      if (!game.user?.isGM || game.user.id !== data.gmId) return;
+      const requester = game.users?.get?.(data.requesterId);
+      const actor = await mossResolveActorReference(data.actorRef);
+      const target = await mossResolveActorReference(data.targetRef);
+      if (!requester || !actor || !target || actor.type !== "adventurer" || target.type !== "adventurer" || !actor.testUserPermission?.(requester,"OWNER")) return;
+      if (actor.uuid !== target.uuid && !Array.from(canvas?.scene?.tokens ?? []).some(t => t.actor?.uuid === target.uuid)) return;
+      if (data.action === "absorption" && actor.system.path === "mossMedic") {
+        await actor.sheet._onMossMedicAction({preventDefault(){},currentTarget:{dataset:{mossMedicAction:"absorption"}}},target);
+      } else if (data.action === "poison-removal" && actor.system.path === "harvester") {
+        await actor.sheet._onHarvesterAction({preventDefault(){},currentTarget:{dataset:{harvesterAction:"poison-removal"}}},target);
+      }
       return;
     }
     if (data.type === "partyAction") {
