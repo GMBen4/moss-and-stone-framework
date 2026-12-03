@@ -43,17 +43,16 @@
       "flawName": "",
       "flawUsed": false,
       "poisonActive": false,
-      "poisonTerminal": false,
       "predatorState": "",
       "karmaAvailable": true,
       "predatorAbilityActive": false,
       "supplyEffects": {
+        "starving": 0,
         "fatigued": false,
         "noAmmo": false,
         "damagedEquipment": false,
-        "brokenSpirits": false,
-        "faithless": false,
-        "hunger": 0
+        "hollow": false,
+        "brokenSpirits": false
       },
       "suppressedInclination": "",
       "damagedEquipmentCritVulnerable": false,
@@ -123,7 +122,10 @@
       "shieldExpertiseUsed": false,
       "shieldNotTodayUsed": false,
       "barbarianBloodlustPrimed": false,
-      "hunterAirborne": false
+      "hunterAirborne": false,
+      "poisonDays": 0,
+      "poisonDailySaveUsed": false,
+      "poisonDead": false
     },
     "enemy": {
       "templates": [
@@ -154,7 +156,7 @@
       "travelNotes": "",
       "predatorRoundStatus": "",
       "damagedEquipmentApplied": false,
-      "hungerStacks": 0
+      "starvingStacks": 0
     }
   },
   "Item": {
