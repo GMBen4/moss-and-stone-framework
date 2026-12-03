@@ -4276,7 +4276,7 @@ Hooks.once("init", () => {
         for (const a of adventurers) {
           const updates={};
           if (a.system.path !== "corrupted" && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
-            updates["system.poisonMarks"]=0; updates["system.poisonActive"]=false; updates["system.poisonTerminal"]=false; poisonCleared++;
+            updates["system.poisonMarks"]=0; updates["system.poisonActive"]=false; updates["system.poisonDays"]=0; updates["system.poisonDailySaveUsed"]=false; updates["system.poisonDead"]=false; updates["system.poisonTerminal"]=false; updates["system.poisonCurePending"]=false; poisonCleared++;
           }
           if (a.system.path !== "corrupted" && !this._healingBlocked(a)) {
             const cur=Number(a.system.strikes?.value??0), max=Number(a.system.strikes?.max??cur);
