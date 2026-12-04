@@ -1,6 +1,6 @@
 import {registerGMTool} from './gm-tool-launcher.mjs';
 const SYSTEM_ID = "moss-and-stone-framework";
-const SYSTEM_VERSION = "0.2.7";
+const SYSTEM_VERSION = "0.2.8";
 const STARTER_ITEM_LIBRARY_VERSION = "0.2.8";
 
 function mossCard(title, body, tone = "") {
@@ -84,7 +84,7 @@ function mossMovementPredatorStatus(actor, ability, combat = game.combat) {
 }
 
 function mossStoneTouchedStatus(actor, combat = game.combat) {
-  const stones = Array.from(actor?.items ?? []).filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && i.system?.preset && Boolean(WHISPER_STONES[i.system.preset]));
+  const stones = Array.from(actor?.items ?? []).filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && (!i.system?.preset || Boolean(WHISPER_STONES[i.system.preset])));
   const selected = actor?.system?.predatorAbility === "stoneTouched" || mossEffectivePredatorAbility(actor) === "stoneTouched";
   if (!selected) return {selected:false, available:false, reason:"", count:stones.length};
   let reason = "";
@@ -2513,11 +2513,11 @@ Hooks.once("init", () => {
       if (action === "stoneTouched") {
         const status = mossStoneTouchedStatus(this.actor,combat);
         if (!status.available) return ui.notifications.warn(status.reason);
-        const stones = this.actor.items.filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && i.system?.preset && Boolean(WHISPER_STONES[i.system.preset]));
+        const stones = this.actor.items.filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && (!i.system?.preset || Boolean(WHISPER_STONES[i.system.preset])));
         const targets = Array.from(game.user?.targets ?? []);
         if (targets.length > 1 || (targets.length === 1 && targets[0].actor?.type !== "adventurer")) return ui.notifications.warn("Clear targets or target one allied Adventurer before Stone Touched.");
         const gm = Array.from(game.users ?? []).find(u=>u.active && u.isGM);
-        if (!game.user.isGM && !gm && stones.some(i=>["healing","protection"].includes(i.system.preset)) && this._playerAdventurers().some(a=>!a.isOwner)) return ui.notifications.warn("An active GM is needed for possible party-wide Stone Touched effects.");
+        if (!game.user.isGM && !gm && stones.some(i=>!i.system.preset || ["healing","protection"].includes(i.system.preset)) && this._playerAdventurers().some(a=>!a.isOwner)) return ui.notifications.warn("An active GM is needed for possible party-wide Stone Touched effects.");
         const roll = stones.length > 1 ? await (new Roll("1d"+stones.length)).evaluate() : null;
         const item = stones[roll ? Number(roll.total)-1 : 0];
         // Mark the activation before applying its effect so it cannot be rolled repeatedly.
@@ -4146,6 +4146,7 @@ Hooks.once("init", () => {
         "system.poisonCurePending": false
       };
 
+      if (s.poisonDead || s.corruptedStoneHollowed) return ui.notifications.warn("This critter is no longer a living Adventurer.");
       if (this.actor.type === "adventurer" && this._activeSammichPresets().includes("froggyFlatbread")) {
         await this.actor.update(cureUpdate);
         await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:`<div class="moss-chat"><h3>Froggy Flatbread</h3><p>${this.actor.name} is immune to Poison for the day. No Poison Save is required.</p></div>`});
@@ -4163,8 +4164,12 @@ Hooks.once("init", () => {
       const target = Number(s.miraculousSave ?? 6);
       const poisonNotes = [];
       const greenBoon = this._activeInclinations().includes("greensFavored") ? 1 : 0;
+      const championBoon = this._activeSammichPresets().includes("champion") ? 1 : 0;
+      const luckyBoon = s.whisperEffects?.lucky ? 1 : 0;
+      if (championBoon) poisonNotes.push("Champion Sammich: +1 Boon");
+      if (luckyBoon) poisonNotes.push("Whisper Stone of the Lucky: +1 Boon");
       const trade = await this._evenTradeModifier(poisonNotes);
-      const net = greenBoon + trade;
+      const net = greenBoon + championBoon + luckyBoon + trade;
       const roll = await (new Roll(net ? `${1+Math.abs(net)}d6${net<0?"kl1":"kh1"}` : "1d6")).evaluate();
       const result = Number(roll.total);
       let finalResult = result;
@@ -4926,8 +4931,9 @@ Hooks.once("init", () => {
       };
     }
 
-    async _onItemUse(event, {preserveCharge=false} = {}) {
+    async _onItemUse(event, {preserveCharge=false, partyRelay=false} = {}) {
       event.preventDefault(); event.stopPropagation();
+      if (!game.user.isGM && !this.actor.isOwner) return ui.notifications.warn("You do not control this Adventurer.");
       if (this.actor.system.corruptedStoneHollowed || this.actor.system.corruptedTransformed || this.actor.system.poisonDead) return ui.notifications.warn("This Adventurer is no longer able to use items.");
       const id=event.currentTarget.dataset.itemUse;
       const item=this.actor.items.get(id);
@@ -4935,7 +4941,7 @@ Hooks.once("init", () => {
       if (item.type === "whisperStone") {
         if (item.system.drained || item.system.manualPending) return ui.notifications.warn("This stone is drained or awaiting I Read the Manual.");
         await mossEnsureWhisperPreset(item);
-        if (!preserveCharge && this.actor.system.path === "priest" && !item.system.identified) {
+        if (!preserveCharge && !partyRelay && this.actor.system.path === "priest" && !item.system.identified) {
           const chosen = await this._priestChooseRandomWhisperEffect(item.system.preset);
           if (chosen && chosen !== item.system.preset) {
             const data = WHISPER_STONES[chosen] ?? WHISPER_STONES[""];
@@ -4946,6 +4952,13 @@ Hooks.once("init", () => {
         if (isScholar && item.system.manualPending) return ui.notifications.warn(`${item.name} is waiting for the I Read the Manual roll in chat.`);
         const recipient = this._whisperStoneRecipient(item.system.preset);
         if (!recipient) return;
+        if (!preserveCharge && !game.user.isGM && ["healing","protection"].includes(item.system.preset) && this._playerAdventurers().some(a=>!a.isOwner)) {
+          const gm=Array.from(game.users??[]).find(u=>u.active&&u.isGM);
+          if (!gm) return ui.notifications.warn("An active GM is required to apply this party-wide stone.");
+          game.socket.emit(`system.${SYSTEM_ID}`,{type:"whisperPartyUse",gmId:gm.id,requesterId:game.user.id,actorRef:this.actor.uuid,itemId:item.id});
+          return;
+        }
+        if (!game.user.isGM && item.system.preset==="lucky" && !recipient.actor.isOwner && !Array.from(game.users??[]).some(u=>u.active&&u.isGM)) return ui.notifications.warn("An active GM is required to apply Lucky to this ally.");
         let automationText;
         if (preserveCharge && ["healing","protection"].includes(item.system.preset) && !game.user.isGM && this._playerAdventurers().some(a=>!a.isOwner)) {
           const gm = Array.from(game.users ?? []).find(u=>u.active && u.isGM);
@@ -5093,7 +5106,7 @@ Hooks.once("init", () => {
         applied.push("Egg Sammich added +2 temporary Strikes");
       }
       if (presets.includes("froggyFlatbread") && !this.actor.system.poisonDead && (this.actor.system.poisonActive || Number(this.actor.system.poisonMarks??0)>0)) {
-        await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false});
+        await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false,"system.poisonCurePending":false});
         applied.push("Froggy Flatbread removed existing Poison and grants immunity for the day");
       }
       if (presets.includes("champion")) applied.push("Champion Sammich will add 1 Boon to Miraculous Saves");
@@ -5250,6 +5263,19 @@ async function ensureV028Items() {
   const oldNames={arcing:"Whisper Arcing",spokenPersuasion:"Whisper Stone of Spoken Persuasion",open:"Whisper Stone of the Open",firestarter:"Firestarter/Lighter",habenero:"Hollerin' Habenero Hoagie"};
   const actors=[...(game.actors??[])];
   for (const scene of game.scenes??[]) for (const token of scene.tokens??[]) if (token.actor && !actors.some(a=>a.uuid===token.actor.uuid)) actors.push(token.actor);
+  for (const actor of actors) {
+    if (actor.type!=="adventurer" || actor.getFlag(SYSTEM_ID,"v028ActiveSammich")) continue;
+    const sys=actor.system;
+    const presets=[sys.activeSammichPreset,sys.activeSammichSecondaryPreset].filter(k=>k&&SAMMICHES[k]);
+    const updates={[`flags.${SYSTEM_ID}.v028ActiveSammich`]:true};
+    if (presets.length && sys.activeSammichName) {
+      const description=presets.length===1?SAMMICHES[presets[0]].description:"Mystery Meat effects:\n"+presets.map(k=>"• "+SAMMICHES[k].label+": "+SAMMICHES[k].description).join("\n");
+      updates[`flags.${SYSTEM_ID}.v028PreviousSammichEffect`]=sys.activeSammichEffect;
+      updates["system.activeSammichEffect"]=description;
+      updates["system.sammich"]=sys.activeSammichName+"\n"+description;
+    }
+    await actor.update(updates);
+  }
   for (const item of [...(game.items??[]),...actors.flatMap(a=>Array.from(a.items??[]))]) {
     const data=catalogs[item.type]?.[item.system?.preset];
     if (!data || !item.system.preset || item.getFlag(SYSTEM_ID,"v028Catalog")) continue;
@@ -5507,6 +5533,15 @@ Hooks.once("ready", async () => {
     if (data.type === "applyStrikeDamage") {
       if (!game.user?.isGM || game.user.id !== data.gmId) return;
       await mossApplyStrikeDamageAsGM(data.tokenUuid, data.amount);
+      return;
+    }
+    if (data.type === "whisperPartyUse") {
+      if (!game.user?.isGM || game.user.id!==data.gmId) return;
+      const requester=game.users?.get(data.requesterId);
+      const actor=await mossResolveActorReference(data.actorRef);
+      const item=actor?.items?.get(data.itemId);
+      if (!requester || !actor?.testUserPermission(requester,"OWNER") || actor.type!=="adventurer" || item?.type!=="whisperStone" || item.system.drained || item.system.manualPending || !["healing","protection"].includes(item.system.preset)) return;
+      await actor.sheet._onItemUse({preventDefault(){},stopPropagation(){},currentTarget:{dataset:{itemUse:item.id}}},{partyRelay:true});
       return;
     }
     if (data.type === "stoneTouchedParty") {
