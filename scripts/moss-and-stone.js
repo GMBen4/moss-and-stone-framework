@@ -750,43 +750,228 @@ Hooks.on("renderChatMessage", (message, html) => {
 
 
 const WHISPER_STONES = {
-  "": {label:"— Choose Whisper Stone —", description:"", table:0, row:0},
-  illusion:{label:"Whisper Stone of Illusion",table:1,row:1,description:"Control light to create an illusion of your design. The illusion lasts for one scene but is not solid."},
-  whispers:{label:"Whisper Stone of Whispers",table:1,row:2,description:"The stone whispers emotions into your mind. The RR reveals something important about the area you are currently in."},
-  majorWind:{label:"Whisper Stone of Major Wind",table:1,row:3,description:"Summon a huge gust that blows normal and smaller creatures from Near to Far. If a solid object is in their path, they take 2 damage."},
-  animating:{label:"Whisper Stone of Animating",table:1,row:4,description:"Animate nearby stones into a stone golem. It can perform one action with incredible strength, then collapses."},
-  terror:{label:"Whisper Stone of Terror",table:1,row:5,description:"A chosen enemy automatically fails all Predator Rolls for the entirety of combat."},
-  mossSteed:{label:"Whisper Stone of Moss Steed",table:1,row:6,description:"Summon a moss creature large enough to ride, such as a bird, fish, or lizard. It lasts for one day."},
-  scooting:{label:"Whisper Stone of Scooting",table:2,row:1,description:"The stone grows large enough for you and two others to sit on and hovers just above the ground. Steer it at high speed with your thoughts."},
-  squelch:{label:"Whisper Stone of Squelch",table:2,row:2,description:"Throw the stone. Ground within Near of where it lands becomes soft and wet, slowly swallowing those standing in it."},
-  arcing:{label:"Whisper Arcing",table:2,row:3,description:"A lightning bolt hits an enemy for 1 Strike, then jumps to another enemy Near that target, continuing while another valid enemy is Near. It cannot hit the same enemy twice."},
-  waterBubble:{label:"Whisper Stone of Water Bubble",table:2,row:4,description:"Encases you and up to a dozen others in a water globe for up to one scene. It protects from fire, can roll like a ball, and everyone inside can breathe normally."},
-  tracking:{label:"Whisper Stone of Tracking",table:2,row:5,description:"Choose a creature or critter, even one you have never seen. Ghostly images reveal a direct trail to its current location for one day."},
-  greenStorage:{label:"Whisper Stone of Green Storage",table:2,row:6,description:"Place an object into a patch of moss. Later, pull it back out from any patch of moss in the world."},
-  lucky:{label:"Whisper Stone of the Lucky",table:3,row:1,description:"Gain a Boon on every check for one scene."},
-  buoyancy:{label:"Whisper Stone of Buoyancy",table:3,row:2,description:"You cannot sink in liquid until you deactivate the stone."},
-  muddyMimicry:{label:"Whisper Stone of Muddy Mimicry",table:3,row:3,description:"Create a mud replica of yourself or a party member. It copies the critter's stats and abilities but cannot use items, Karma, or Hero Dice."},
-  stoneWarp:{label:"Whisper Stone of Stone Warp",table:3,row:4,description:"Create two connected portals on stone surfaces, large enough for one person at a time. They last for one scene unless deactivated early."},
-  calmingPresence:{label:"Whisper Stone of Calming Presence",table:3,row:5,description:"Convince a wild animal of any size to stand down, help, or leave for one scene. Does not work on Hollow Eyes or Hollow Tongues."},
-  sanctuary:{label:"Whisper Stone of Sanctuary",table:3,row:6,description:"Place the stone on the ground to raise moss-covered stones into a shelter just large enough for the party."},
-  timeShift:{label:"Whisper Stone of Time Shift",table:4,row:1,description:"For one scene, time slows for everyone but you. Move twice as fast and take double the actions."},
-  listening:{label:"Whisper Stone of Listening",table:4,row:2,description:"Amplifies sound so you can hear even very quiet sounds from an extremely Far distance for one day without harming your ears."},
-  haze:{label:"Whisper Stone of Haze",table:4,row:3,description:"Plants and fungi release a thick haze that affects only enemies. For the scene, your attacks gain an additional Boon and enemies attack with a Bane."},
-  reflection:{label:"Whisper Stone of Reflection",table:4,row:4,description:"Spinning stones block all ranged attacks against you for the scene unless the attacker rolls a 6."},
-  spokenPersuasion:{label:"Whisper Stone of Spoken Persuasion",table:4,row:5,description:"A chosen creature is overcome by the Green Voice's presence and cannot lie for three questions."},
-  mossWalk:{label:"Whisper Stone of Moss Walk",table:4,row:6,description:"Touch moss to become one with it and travel anywhere that connected moss reaches. Lasts one scene."},
-  frozenTime:{label:"Whisper Stone of Frozen Time",table:5,row:1,description:"Freeze a creature or object in time and space so it cannot be interacted with for one scene, about ten minutes."},
-  binding:{label:"Whisper Stone of Binding",table:5,row:2,description:"Unbreakable moss-covered vines tether two beings together. They cannot move more than 10 feet apart for up to one day unless one dies."},
-  flight:{label:"Whisper Stone of Flight",table:5,row:3,description:"Gain wings and the ability to fly for one scene."},
-  frozenFloor:{label:"Whisper Stone of Frozen Floor",table:5,row:4,description:"Freeze the ground in a chosen area. Enemies must roll 4+ before acting each turn; failure means they slip and spend the turn getting up."},
-  parasiticSwarm:{label:"Whisper Stone of Parasitic Swarm",table:5,row:5,description:"Summon a swarm of flesh-eating parasites. Enemies roll 6+ each turn or take 1 Strike. The swarm stops attacking an individual enemy after that enemy succeeds."},
-  favoredLight:{label:"Whisper Stone of Favored Light",table:5,row:6,description:"Bend light around yourself to become completely invisible for one scene."},
-  open:{label:"Whisper Stone of the Open",table:6,row:1,description:"Any mechanical locking mechanism completely fades from existence."},
-  vision:{label:"Whisper Stone of Vision",table:6,row:2,description:"For one scene, see through walls and other objects as though they were not there."},
-  mossHorde:{label:"Whisper Stone of Moss Horde",table:6,row:3,description:"Five small moss creatures rise and attack at your command. They are hit on anything but a 1, have 1 Strike each, and have no Boons or Banes. They collapse when the scene ends."},
-  protection:{label:"Whisper Stone of Protection",table:6,row:4,description:"Stones swarm around every party member. On a failed Armor Save, the stones take the hit instead. Lasts one scene or until the character is hit."},
-  healing:{label:"Whisper Stone of Healing",table:6,row:5,description:"Every party member restores 1 Strike. Poison is also removed from anyone currently suffering from it."},
-  root:{label:"Whisper Stone of the Root",table:6,row:6,description:"Moss-covered roots grab up to six nearby targets and hold them in place. Trapped targets must roll a 6 to break free."}
+  "": {
+    "label": "— Choose Whisper Stone —",
+    "description": "",
+    "table": 0,
+    "row": 0
+  },
+  "illusion": {
+    "label": "Whisper Stone of Illusion",
+    "table": 1,
+    "row": 1,
+    "description": "You are able to control light in such a way that allows you to create an illusion of your design. The illusion will last for one scene, but is not solid."
+  },
+  "whispers": {
+    "label": "Whisper Stone of Whispers",
+    "table": 1,
+    "row": 2,
+    "description": "The stone speaks to you directly with whispers in your mind. You cannot understand the words, but you can feel the emotions. The Rabble Rouser must reveal something important about the area you are currently in."
+  },
+  "majorWind": {
+    "label": "Whisper Stone of Major Wind",
+    "table": 1,
+    "row": 3,
+    "description": "Summon a huge gust of wind that blows back all normal and smaller sized creatures near you to a Far distance, causing them to tumble and fall. If a solid object is in their path, they take 2 damage."
+  },
+  "animating": {
+    "label": "Whisper Stone of Animating",
+    "table": 1,
+    "row": 4,
+    "description": "Gain control over several nearby stones to create a stone golem. The stone golem can perform one action with incredible strength then will collapse after a brief moment."
+  },
+  "terror": {
+    "label": "Whisper Stone of Terror",
+    "table": 1,
+    "row": 5,
+    "description": "A chosen enemy automatically fails all their predator rolls for the entirety of combat."
+  },
+  "mossSteed": {
+    "label": "Whisper Stone of Moss Steed",
+    "table": 1,
+    "row": 6,
+    "description": "Summon a creature large enough for one Critter to ride, be it bird, fish, or lizard, that is made entirely out of moss. Lasts for one day."
+  },
+  "scooting": {
+    "label": "Whisper Stone of Scooting",
+    "table": 2,
+    "row": 1,
+    "description": "The stone grows large enough for you and two others to comfortably sit on and hovers just above the ground. Using your thoughts, you can steer the stone at high speeds. Lasts for a scene."
+  },
+  "squelch": {
+    "label": "Whisper Stone of Squelch",
+    "table": 2,
+    "row": 2,
+    "description": "You activate the stone and throw it. Wherever it lands, all of the ground in its Near range becomes soft and wet, slowly swallowing those standing in it."
+  },
+  "arcing": {
+    "label": "Whisper Stone of Arcing",
+    "table": 2,
+    "row": 3,
+    "description": "A bolt of lightning shoots from your Whisper Stone and hits an enemy for 1 strike. The bolt will jump to any enemy near to the target, repeating the process so long as another enemy is near and dealing 1 strike each time. It will not strike the same enemy twice."
+  },
+  "waterBubble": {
+    "label": "Whisper Stone of Water Bubble",
+    "table": 2,
+    "row": 4,
+    "description": "You and up to a dozen others are encased in a water globe for up to 1 scene. The water automatically protects from all fire and can be rolled like a ball by the will of the caster. For the scene, everyone within the bubble can breathe normally.\n(Ref: Minstar’s Mage Bubble)"
+  },
+  "tracking": {
+    "label": "Whisper Stone of Tracking",
+    "table": 2,
+    "row": 5,
+    "description": "Pick a creature or Critter of your choosing, even if you've never seen them before. Ghostly images of them will be revealed to you, providing you a direct trail to their current location. The images last for a day."
+  },
+  "greenStorage": {
+    "label": "Whisper Stone of Green Storage",
+    "table": 2,
+    "row": 6,
+    "description": "You may place an object of your choice into a patch of moss. At any point after that, you may pull the item back out from any patch of moss in the world."
+  },
+  "lucky": {
+    "label": "Whisper Stone of the Lucky",
+    "table": 3,
+    "row": 1,
+    "description": "The user gains a Boon on every check in a scene.\n(Ref: Quinton’s Lucky Charm)"
+  },
+  "buoyancy": {
+    "label": "Whisper Stone of Buoyancy",
+    "table": 3,
+    "row": 2,
+    "description": "Cannot sink in liquid until the user deactivates the stone.\n(Ref: Flivindia’s Floating)"
+  },
+  "muddyMimicry": {
+    "label": "Whisper Stone of Muddy Mimicry",
+    "table": 3,
+    "row": 3,
+    "description": "Creates a mud replica of yourself or a party member. It has all of the copied critter's stats and abilities, but cannot use items, Karma, or Hero Dice. Lasts for one scene."
+  },
+  "stoneWarp": {
+    "label": "Whisper Stone of Stone Warp",
+    "table": 3,
+    "row": 4,
+    "description": "You create two connected portals large enough for one person at a time to fit through. The portals must be created on a stone surface, and last for only 1 scene unless you deactivate them early.\n(Ref: Abrax’s Mirror Walk)"
+  },
+  "calmingPresence": {
+    "label": "Whisper Stone of Calming Presence",
+    "table": 3,
+    "row": 5,
+    "description": "You can convince a wild animal of any size to stand down, help you, or leave. Lasts for one scene. Does not work on Hollow Eyes or Hollow Tongues."
+  },
+  "sanctuary": {
+    "label": "Whisper Stone of Sanctuary",
+    "table": 3,
+    "row": 6,
+    "description": "When activated and placed on the ground, the Whisper Stone will raise moss covered stones from the ground and form a shelter just big enough for you and your party."
+  },
+  "timeShift": {
+    "label": "Whisper Stone of Time Shift",
+    "table": 4,
+    "row": 1,
+    "description": "Time slows down for everyone but you. For the duration of a scene, you are able to move twice as fast and take double the actions."
+  },
+  "listening": {
+    "label": "Whisper Stone of Listening",
+    "table": 4,
+    "row": 2,
+    "description": "The Whisper Stone amplifies all sound. Holding it up to your ear will allow you to hear even the quietest of sounds from an extremely far distance. The amplified sounds will not hurt your ears. Lasts for a day.\n(Ref: Snagtooth’s Snoop)"
+  },
+  "haze": {
+    "label": "Whisper Stone of Haze",
+    "table": 4,
+    "row": 3,
+    "description": "Spores and pollen spew uncontrollably from all surrounding plants and fungi, creating a thick haze that effects only your enemies. For the remainder of the scene, all of your attacks roll with an additional Boon, and your enemies attack with a Bane."
+  },
+  "reflection": {
+    "label": "Whisper Stone of Reflection",
+    "table": 4,
+    "row": 4,
+    "description": "Small stones float and rapidly spin around you, blocking all Ranged Attacks for the scene unless the attacker rolls a 6.\n(Ref: Razduk’s Missile Repellent)"
+  },
+  "spokenPersuasion": {
+    "label": "Whisper Stone of Persuasion",
+    "table": 4,
+    "row": 5,
+    "description": "A creature of your choosing will be overcome by the Green Voice's presence. For three questions, they are unable to lie.\n(Ref: Abozium's Hypnotize)"
+  },
+  "mossWalk": {
+    "label": "Whisper Stone of Moss Walk",
+    "table": 4,
+    "row": 6,
+    "description": "If you touch a patch of moss with any part of your body, you are able to become one with it and travel to wherever the moss is connected. Lasts for one scene."
+  },
+  "frozenTime": {
+    "label": "Whisper Stone of Frozen Time",
+    "table": 5,
+    "row": 1,
+    "description": "A creature or object is frozen in time and space and cannot be interacted with. This effect lasts for the scene or about 10 minutes.\n(Ref: Vaspin’s Void Lock)"
+  },
+  "binding": {
+    "label": "Whisper Stone of Binding",
+    "table": 5,
+    "row": 2,
+    "description": "An unbreakable vine links two beings together. They cannot move more than 10’ apart for up to a day unless one dies."
+  },
+  "flight": {
+    "label": "Whisper Stone of Flight",
+    "table": 5,
+    "row": 3,
+    "description": "For one scene, you have wings and the ability to fly."
+  },
+  "frozenFloor": {
+    "label": "Whisper Stone of Frozen Floor",
+    "table": 5,
+    "row": 4,
+    "description": "Instantly freezes the ground in a small to large area of your choosing that creates a solid sheet of ice. This only effects enemies, and they must roll 4+ on 1d6 before performing any action each turn. Failing the roll will result in them slipping and spending the turn getting back to their feet."
+  },
+  "parasiticSwarm": {
+    "label": "Whisper Stone of Parasitic Swarm",
+    "table": 5,
+    "row": 5,
+    "description": "Fleas, ticks, mites, oh my! Summon a massive swarm of flesh-eating parasites that envelop your foes. Enemies must roll 6+ on 1d6 per turn, taking 1 strike per failed save. The swarm lasts until all enemies are defeated but will stop attacking individual enemies as they make successful saves."
+  },
+  "favoredLight": {
+    "label": "Whisper Stone of Favored Light",
+    "table": 5,
+    "row": 6,
+    "description": "You can bend light in such a way that it makes you completely invisible. Lasts for one scene."
+  },
+  "open": {
+    "label": "Whisper Stone of Removal",
+    "table": 6,
+    "row": 1,
+    "description": "Any mechanical locking mechanism completely fades away from existence."
+  },
+  "vision": {
+    "label": "Whisper Stone of Vision",
+    "table": 6,
+    "row": 2,
+    "description": "For one scene, you are able to see through walls and other objects as though they were not there."
+  },
+  "mossHorde": {
+    "label": "Whisper Stone of Moss Horde",
+    "table": 6,
+    "row": 3,
+    "description": "5 small moss creatures rise up from the ground and attack foes at your command. These creatures can be hit on anything but a 1, and only have 1 Strike, as well as no Boons or Banes to anything. When the scene ends, they will collapse and become regular moss."
+  },
+  "protection": {
+    "label": "Whisper Stone of Protection",
+    "table": 6,
+    "row": 4,
+    "description": "Small stones rise from the ground and swarm around every party member, providing protection. On a failed Armor Save, the stones will take the hit instead and fall to the ground in defeat. Lasts for a scene or until you are hit, whichever comes first."
+  },
+  "healing": {
+    "label": "Whisper Stone of Healing",
+    "table": 6,
+    "row": 5,
+    "description": "Every party member restores 1 strike. If anyone is currently suffering from Poison, it is removed as well."
+  },
+  "root": {
+    "label": "Whisper Stone of the Root",
+    "table": 6,
+    "row": 6,
+    "description": "Moss covered roots rapidly grow from the ground and protrude through any flooring material, grabbing up to 6 nearby targets and holding them in place. Those trapped will need to roll a 6 to break free.\n(Ref: Sabbat’s Spinner)"
+  }
 };
 
 // Beneficial Whisper Stones whose effect may be directed at the user or one targeted allied Adventurer.
@@ -796,60 +981,271 @@ const TARGETABLE_BENEFICIAL_WHISPER_STONES = new Set([
 ]);
 
 const CORRUPTED_POWERS = {
-  "": {label:"— Choose Corrupted Power —", description:""},
-  loathingLight:{label:"The Loathing of the Light",description:"Control light and darkness: create or remove light, animate shadows, become invisible, or create illusions."},
-  howlingHeavens:{label:"The Howling of the Heavens",description:"Command weather: rain, cold, tornadoes, lightning, and other atmospheric effects. Greater scale and intensity call for more casting dice."},
-  tormentTime:{label:"The Torment of Time",description:"Bend time: age or decay things, undo events, reverse wounds, or glimpse the past and future."},
-  lamentLoam:{label:"The Lament of the Loam",description:"Command soil: create tunnels and holes, bury or trap foes, raise pillars of earth, cause landslides, or hide tracks."},
-  grievingGreen:{label:"The Grieving of the Green",description:"Command plant life: rapid growth, thorn walls, vine bridges, roots, and other plant manipulation. Corrupted use often harms the plants afterward."},
-  silenceUnmaking:{label:"The Silence of the Unmaking",description:"Unmake things taken from the natural world and made into something else. You cannot unmake a tree, but you can unmake a bridge made from it."}
+  "": {
+    "label": "— Choose Corrupted Power —",
+    "description": ""
+  },
+  "loathingLight": {
+    "label": "The Loathing of the Light",
+    "description": "You control the light itself, bending it to your will. You can create light so bright that you burn the eyes of others or remove it entirely so that there is nothing but darkness. Make it seem as though the shadows are alive. Warp the light around you to make yourself invisible or even create entire illusions for others to see! If you control the light, then you also control the darkness."
+  },
+  "howlingHeavens": {
+    "label": "The Howling of the Heavens",
+    "description": "The weather is yours to command. Create rain to flood an entire room or freezing temperatures to cripple your enemies. Summon tornados to demolish defense walls and lightning storms to smite those who oppose you! The size and intensity of your weather control is up to you, with larger and more powerful weather patterns requiring more difficult rolls."
+  },
+  "tormentTime": {
+    "label": "The Torment of Time",
+    "description": "Even time itself bends to the power of Stone. You can force something, or someone, to rapidly age to the point of decaying. Undo actions and events. Reverse wounds. Look to the past, or future, and listen to the voices of old and those to come."
+  },
+  "lamentLoam": {
+    "label": "The Lament of the Loam",
+    "description": "The soil beneath you is at your mercy. Create tunnels and holes in nearly an instant. Bury your foes alive, trap their feet so they can’t move. Raise pillars of dirt that come crashing down. Create massive landslides or simply hide your tracks!"
+  },
+  "grievingGreen": {
+    "label": "The Grieving of the Green",
+    "description": "Plant life bends to your will. Make it grow rapidly or bend, twist, and form to your command. Walls of thorns can protect you, vine bridges reach new areas, and roots can choke those who oppose you. Remember, there are often roots in the ground we cannot see. Take hold of them and use them to your advantage. Be warned. Such corrupted power will most likely take its toll on the plant and kill it soon after."
+  },
+  "silenceUnmaking": {
+    "label": "The Silence of the Unmaking",
+    "description": "You have the power to unmake that which was taken from the natural world and made into something else. You cannot unmake a tree, alive or dead, but you can unmake the bridge it was turned into."
+  }
 };
 
 // GM-selected Corrupted Whisper Stone item catalog. These are not random rewards.
 const CORRUPTED_WHISPER_STONES = CORRUPTED_POWERS;
 
 const SAMMICHES = {
-  "":{label:"— Choose Sammich —",description:"",table:0,row:0},
-  mossHoagie:{label:"Moss Hoagie",table:1,row:1,description:"Ignore bad terrain and always move at normal speed. In a forest or woodsy area with moss, move twice as fast."},
-  deepFriedDelight:{label:"Deep Fried Delight",table:1,row:2,description:"Once per encounter, belch as a war cry. Each enemy that fails a 4+ roll cannot take actions for that round."},
-  bugSammich:{label:"Bug Sammich",table:1,row:3,description:"Gain a Boon to one type of action of your choice, except Armor or Miraculous Saves."},
-  pepperPanini:{label:"Pepper Panini",table:1,row:4,description:"When you bite a creature, it burns. Failed Miraculous Saves cause it to lose 1 Strike."},
-  gyro:{label:"Gyro",table:1,row:5,description:"You can turn 3 Karma into 1 Hero Die."},
-  champion:{label:"Champion Sammich",table:1,row:6,description:"Gain a Boon to Miraculous Saves."},
-  habenero:{label:"Hollerin' Habenero Hoagie",table:2,row:1,description:"Take one extra attack action each combat turn. Roll 1d6 when doing so; on a 1, take 1 Strike."},
-  iceCream:{label:"Ice Cream Sammich",table:2,row:2,description:"Gain 3 extra Hero Dice for the day. Unused extra dice are lost at day's end."},
-  egg:{label:"Egg Sammich",table:2,row:3,description:"Gain +2 Strikes for the day."},
-  fruitSando:{label:"Fruit Sando",table:2,row:4,description:"Gain +1 additional Karma on failures."},
-  fish:{label:"Fish Sammich",table:2,row:5,description:"You can speak with aquatic creatures."},
-  pbj:{label:"Peanut Butter and Jelly",table:2,row:6,description:"Any Hero Dice you spend today are returned the next day."},
-  ghostPepper:{label:"Ghost Pepper Stack",table:3,row:1,description:"Your attacks always hit, but you cannot be healed until the following day and recover no Strikes on the first night's rest after eating it."},
-  mushroomMelt:{label:"Mushroom Melt",table:3,row:2,description:"Once per encounter, burp a spore cloud. For that round, enemies in melee range and enemies making ranged attacks against you attack with a Bane."},
-  froggyFlatbread:{label:"Froggy Flatbread",table:3,row:3,description:"You are immune to Poison for the day."},
-  sneakySlider:{label:"Sneaky Slider",table:3,row:4,description:"Gain a Boon to all sneaky and stealth tasks."},
-  cloverClub:{label:"Clover Club",table:3,row:5,description:"Your crits confirm on 5+."},
-  mysteryMeat:{label:"Mystery Meat",table:3,row:6,description:"Gain the effects of two random Sammiches, determined when this is eaten."}
+  "": {
+    "label": "— Choose Sammich —",
+    "description": "",
+    "table": 0,
+    "row": 0
+  },
+  "mossHoagie": {
+    "label": "Moss Hoagie",
+    "table": 1,
+    "row": 1,
+    "description": "Bad terrain means nothing to you. No matter how bad it gets, you can always move at normal speed. If you’re in a forest or woodsy area and moss is present, you can move twice as fast."
+  },
+  "deepFriedDelight": {
+    "label": "Deep Fried Delight",
+    "table": 1,
+    "row": 2,
+    "description": "Once per encounter you may belch at the top of your lungs as though it were a war cry. Each enemy that fails to roll a 4+ on 1d6 cannot take any actions for that round."
+  },
+  "bugSammich": {
+    "label": "Bug Sammich",
+    "table": 1,
+    "row": 3,
+    "description": "Grants a Boon to a single thing of your choice except for Armor or Miraculous Saves."
+  },
+  "pepperPanini": {
+    "label": "Pepper Panini",
+    "table": 1,
+    "row": 4,
+    "description": "If in melee range, you can use your action to bite an enemy without having to roll. The enemy must roll a 6 on 1d6 to not lose a strike from being burned."
+  },
+  "gyro": {
+    "label": "Gyro",
+    "table": 1,
+    "row": 5,
+    "description": "You can turn 3 Karma into 1 Hero Die."
+  },
+  "champion": {
+    "label": "Champion Sammich",
+    "table": 1,
+    "row": 6,
+    "description": "Gain a Boon to Miraculous Saves."
+  },
+  "habenero": {
+    "label": "Hollerin’ Habenero Hoagie",
+    "table": 2,
+    "row": 1,
+    "description": "You can take an extra attack action in combat each turn, but must roll 1d6 when doing so. Rolling a 1 will result in 1 strike to yourself."
+  },
+  "iceCream": {
+    "label": "Ice Cream Sammich",
+    "table": 2,
+    "row": 2,
+    "description": "Get 3 extra Hero Dice. If you do not use them by the end of the day, they are gone."
+  },
+  "egg": {
+    "label": "Egg Sammich",
+    "table": 2,
+    "row": 3,
+    "description": "Gain +2 strikes for the day."
+  },
+  "fruitSando": {
+    "label": "Fruit Sando",
+    "table": 2,
+    "row": 4,
+    "description": "Gain +1 Karma on failures."
+  },
+  "fish": {
+    "label": "Fish Sammich",
+    "table": 2,
+    "row": 5,
+    "description": "You can speak with aquatic creatures."
+  },
+  "pbj": {
+    "label": "Peanut Butter and Jelly",
+    "table": 2,
+    "row": 6,
+    "description": "Any Hero Dice you spend this day are returned the next day."
+  },
+  "ghostPepper": {
+    "label": "Ghost Pepper Stack",
+    "table": 3,
+    "row": 1,
+    "description": "Your attacks always hit, but you cannot be healed until the following day. This means you will recover no strikes your first night of resting after eating this Sammich."
+  },
+  "mushroomMelt": {
+    "label": "Mushroom Melt",
+    "table": 3,
+    "row": 2,
+    "description": "Once per encounter, you can burp a cloud of spores. For that round, enemies in melee range of you will all attack with a Bane, as well as any enemy making a Ranged Attack against you."
+  },
+  "froggyFlatbread": {
+    "label": "Froggy Flatbread",
+    "table": 3,
+    "row": 3,
+    "description": "You are immune to Poison for the day."
+  },
+  "sneakySlider": {
+    "label": "Sneaky Slider",
+    "table": 3,
+    "row": 4,
+    "description": "Gain a Boon to all stealth tasks."
+  },
+  "cloverClub": {
+    "label": "Clover Club",
+    "table": 3,
+    "row": 5,
+    "description": "Your crits now confirm on 5+"
+  },
+  "mysteryMeat": {
+    "label": "Mystery Meat",
+    "table": 3,
+    "row": 6,
+    "description": "Grants the effects of 2 random sammiches (roll to determine). Effects are determined on consumption."
+  }
 };
 
 const TINKER_TOOLS = {
-  "":{label:"— Choose Tinker Tool —",description:"",tier:1,row:0},
-  gardenTool:{label:"Common Garden Tool",tier:1,row:1,description:"Choose the type of gardening tool you receive."},
-  springBoots:{label:"Spring Boots",tier:1,row:2,description:"Boots with springs. You can now jump exceptionally well."},
-  ghillieSuit:{label:"Ghillie Suit",tier:1,row:3,description:"Helps you blend into one environment of your choice."},
-  multiTool:{label:"Multi-Tool",tier:1,row:4,description:"Useful for many handy tasks, including cutting through metal."},
-  climbingGauntlets:{label:"Climbing Gauntlets",tier:1,row:5,description:"Climbing becomes easier, and surfaces that otherwise could not be climbed now can be."},
-  windupHeadlamp:{label:"Windup Headlamp",tier:1,row:6,description:"Crank it to light an area for a few minutes."},
-  moonberryMarker:{label:"Moonberry Marker",tier:2,row:1,description:"A marker using moonberries as ink; its markings glow brightly in the dark."},
-  extendoStaff:{label:"Extendo-Staff",tier:2,row:2,description:"A metal staff that collapses to forearm length and extends to roughly your body height."},
-  grappleHookGun:{label:"Grapple Hook Gun",tier:2,row:3,description:"Launch a grappling hook to a chosen location. Includes rope."},
-  firestarter:{label:"Firestarter/Lighter",tier:2,row:4,description:"Tools for starting a fire almost anywhere given a few seconds."},
-  bigStank:{label:"Big Stank",tier:2,row:5,description:"A foul-smelling jar you wear at all times. Large animals spit you out if they try to eat you."},
-  diverHelmet:{label:"Diver Helmet",tier:2,row:6,description:"A heavy solid metal helmet encasing the head, allowing extended time underwater."},
-  glider:{label:"Glider",tier:3,row:1,description:"A backpack with collapsible wings that lets you glide long distances."},
-  bigMagnet:{label:"Big Magnet",tier:3,row:2,description:"An incredibly strong magnet whose polarity can be reversed."},
-  moltedCloak:{label:"Molted Cloak",tier:3,row:3,description:"A snakeskin cloak that makes snakes ignore you unless you attack them."},
-  netLauncher:{label:"Net Launcher",tier:3,row:4,description:"Fires a large spider-web net. It can be reused if it is not ruined."},
-  sapLauncher:{label:"Sap Launcher",tier:3,row:5,description:"Fires sticky sap that hardens over time. Includes tools for tapping trees for more sap."},
-  windupDecoy:{label:"Windup Decoy",tier:3,row:6,description:"A windup decoy used to lure out or fool larger prey."}
+  "": {
+    "label": "— Choose Tinker Tool —",
+    "description": "",
+    "tier": 1,
+    "row": 0
+  },
+  "gardenTool": {
+    "label": "Common Garden Tool",
+    "tier": 1,
+    "row": 1,
+    "description": "Player can choose what type of gardening tool they get."
+  },
+  "springBoots": {
+    "label": "Spring Boots",
+    "tier": 1,
+    "row": 2,
+    "description": "They’re boots with springs! You can now “jump good”."
+  },
+  "ghillieSuit": {
+    "label": "Ghillie Suit",
+    "tier": 1,
+    "row": 3,
+    "description": "A ghillie suit that helps you blend in with 1 environment of your choice."
+  },
+  "multiTool": {
+    "label": "Multi-Tool",
+    "tier": 1,
+    "row": 4,
+    "description": "Can be used for a multitude of handy things, including cutting through metal."
+  },
+  "climbingGauntlets": {
+    "label": "Climbing Gauntlets",
+    "tier": 1,
+    "row": 5,
+    "description": "Climbing becomes easier. Surfaces that were otherwise not able to be climbed now can be!"
+  },
+  "windupHeadlamp": {
+    "label": "Windup Headlamp",
+    "tier": 1,
+    "row": 6,
+    "description": "Use the crank to charge up your headlamp and light up an area for a few minutes."
+  },
+  "moonberryMarker": {
+    "label": "Moonberry Marker",
+    "tier": 2,
+    "row": 1,
+    "description": "A marker that uses moonberries as ink. The markings left behind will glow brightly in the dark."
+  },
+  "extendoStaff": {
+    "label": "Extendo-Staff",
+    "tier": 2,
+    "row": 2,
+    "description": "A metal staff that collapses to the size of your forearm and extends to the length of your body height."
+  },
+  "grappleHookGun": {
+    "label": "Grapple Hook Gun",
+    "tier": 2,
+    "row": 3,
+    "description": "Launch a grappling hook to a location of your choice. Includes rope!"
+  },
+  "firestarter": {
+    "label": "Firestarter",
+    "tier": 2,
+    "row": 4,
+    "description": "Tools for starting a fire almost anywhere so long as you have a few seconds to do so."
+  },
+  "bigStank": {
+    "label": "Big Stank",
+    "tier": 2,
+    "row": 5,
+    "description": "A jar of something questionable that stinks to high heaven. You wear it at all times. Your friends don’t appreciate it, but large animals will spit you out if they try to eat you."
+  },
+  "diverHelmet": {
+    "label": "Diver Helmet",
+    "tier": 2,
+    "row": 6,
+    "description": "A very heavy, and very solid metal helmet that encases your entire head. Allows for extended time underwater."
+  },
+  "glider": {
+    "label": "Glider",
+    "tier": 3,
+    "row": 1,
+    "description": "A backpack styled contraption with collapsible wings that let you glide long distances."
+  },
+  "bigMagnet": {
+    "label": "Big Magnet",
+    "tier": 3,
+    "row": 2,
+    "description": "An incredibly strong magnet. You can even reverse the polarity!"
+  },
+  "moltedCloak": {
+    "label": "Molted Cloak",
+    "tier": 3,
+    "row": 3,
+    "description": "This cloak of snakeskin makes snakes ignore you, assuming you don’t attack them."
+  },
+  "netLauncher": {
+    "label": "Net Launcher",
+    "tier": 3,
+    "row": 4,
+    "description": "Fires a large net made of spider web. You can reuse the net if it doesn’t get ruined."
+  },
+  "sapLauncher": {
+    "label": "Sap Launcher",
+    "tier": 3,
+    "row": 5,
+    "description": "Fires a large glob of extremely sticky sap that hardens over time. Includes tools to tap a tree for more sap."
+  },
+  "windupDecoy": {
+    "label": "Windup Decoy",
+    "tier": 3,
+    "row": 6,
+    "description": "Can be used to lure out or fool larger prey."
+  }
 };
 
 const SPECIES = {
