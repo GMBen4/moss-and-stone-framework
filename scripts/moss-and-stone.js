@@ -72,6 +72,17 @@ function mossEffectivePredatorAbility(actor) {
   return game.combat?.started && s.randomPredatorCombat === game.combat.id ? s.randomPredatorAbility || "" : "";
 }
 
+function mossMovementPredatorStatus(actor, ability, combat = game.combat) {
+  const selected = actor?.system?.predatorAbility === ability || mossEffectivePredatorAbility(actor) === ability;
+  if (!selected) return {selected:false,available:false,reason:""};
+  const s = actor.system;
+  let reason = "";
+  if (!combat?.started) reason = "Start Combat in the Combat Tracker.";
+  else if (ability === "rideEmCowboy" && s.cowboyCombat === combat.id && s.cowboyTarget) reason = "Already mounted. Dismount or resolve being thrown off first.";
+  else if (!s.predatorAbilityActive) reason = "Requires Predator Ability access this round.";
+  return {selected:true,available:!reason,reason:reason || (ability === "closeTheGap" ? "Ready — target one Far NPC, confirm closing the distance, then attack it." : "Ready — target one larger NPC at Near range and confirm mounting.")};
+}
+
 function mossStoneTouchedStatus(actor, combat = game.combat) {
   const stones = Array.from(actor?.items ?? []).filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && i.system?.preset && Boolean(WHISPER_STONES[i.system.preset]));
   const selected = actor?.system?.predatorAbility === "stoneTouched" || mossEffectivePredatorAbility(actor) === "stoneTouched";
@@ -1860,8 +1871,14 @@ Hooks.once("init", () => {
         context.stoneTouchedAvailable = stoneStatus.available;
         context.stoneTouchedStatus = stoneStatus.reason;
         context.stoneTouchedCount = stoneStatus.count;
-        context.closeGapAvailable = predatorAbility === "closeTheGap" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
-        context.cowboyAvailable = predatorAbility === "rideEmCowboy" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
+        const gapStatus = mossMovementPredatorStatus(this.actor,"closeTheGap");
+        context.hasCloseGap = gapStatus.selected;
+        context.closeGapAvailable = gapStatus.available;
+        context.closeGapStatus = gapStatus.reason;
+        const cowboyStatus = mossMovementPredatorStatus(this.actor,"rideEmCowboy");
+        context.hasCowboy = cowboyStatus.selected;
+        context.cowboyAvailable = cowboyStatus.available;
+        context.cowboyStatus = cowboyStatus.reason;
         context.cowboyMounted = Boolean(game.combat?.started && this.actor.system.cowboyCombat === game.combat.id && this.actor.system.cowboyTarget);
         context.randomPredatorLabel = this.actor.system.predatorAbility === "unpredictableCritter" && predatorAbility ? PREDATOR_ABILITIES[predatorAbility]?.label : "";
         context.randomPredatorRules = context.randomPredatorLabel ? PREDATOR_ABILITIES[predatorAbility]?.rules : "";
@@ -2058,6 +2075,8 @@ Hooks.once("init", () => {
         return this.render(false);
       }
       if (action === "closeTheGap" || action === "rideEmCowboy") {
+        const status = mossMovementPredatorStatus(this.actor,action,combat);
+        if (!status.available) return ui.notifications.warn(status.reason || "This Predator Ability is not selected.");
         const target = mossSingleAttackTarget(this.actor);
         if (!target) return ui.notifications.warn("Target exactly one NPC.");
         const cowboy = action === "rideEmCowboy";
