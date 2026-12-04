@@ -42,4 +42,6 @@ Some legacy dialogs and native Foundry controls have limited theme coverage.
 
 The Foundry implementation is credited to Community Foundry Build. The [original Moss & Stone Foundry implementation](https://github.com/GMBen4/moss-and-stone-foundry) is maintained by GMBen4. The underlying [EZD6 rules engine](https://www.ezd6.com/) was created by Scotty “DM Scotty” McFarland.
 
-Moss & Stone game text and the bundled sheet-frame artwork remain subject to their respective rightsholders' terms. The archive supplies no redistribution license for those materials. The release is held privately pending documented permission and confirmation of the Moss & Stone creator and artwork credits.
+Moss & Stone was created by Skrat, who has approved sharing this Foundry VTT implementation and has helped test it. The [official Moss & Stone beta](https://rpgtrader.com/products/11519/moss-and-stone-beta) is available on RPG Trader.
+
+Moss & Stone game text and the bundled sheet-frame artwork remain subject to their respective rightsholders' terms. This package does not grant a separate license to redistribute those materials.
