@@ -1807,7 +1807,17 @@ Hooks.once("init", () => {
         context.scarredBoon1Options = scarredChoices.map(([key,label]) => ({key,label,selected:this.actor.system.scarredBoon1===key}));
         context.scarredBoon2Options = scarredChoices.map(([key,label]) => ({key,label,selected:this.actor.system.scarredBoon2===key}));
         context.chefStartingGranted = Boolean(this.actor.system.chefStartingGranted);
-        context.hasInclinationTools = context.hasMossPack || context.hasMossTouched || context.hasChef || context.hasScarred;
+        context.hasSalescritter = incs.includes("salescritter");
+        context.hasFamiliarScents = incs.includes("familiarScents");
+        context.hasSneakAttack = incs.includes("sneakAttack");
+        context.hasBiter = incs.includes("biter");
+        context.hasEvenTrade = incs.includes("evenTrade");
+        context.hasCallOfTheWild = incs.includes("callOfTheWild");
+        context.hasInclinationTools = context.hasMossPack || context.hasMossTouched || context.hasChef || context.hasScarred || context.hasSalescritter || context.hasFamiliarScents || context.hasSneakAttack || context.hasBiter || context.hasEvenTrade || context.hasCallOfTheWild;
+        context.evenTradeState = this.actor.system.evenTradeState || "";
+        context.evenTradeReady = !context.evenTradeState;
+        context.evenTradeArmed = context.evenTradeState === "armed";
+        context.evenTradeOwed = context.evenTradeState === "owed";
         context.isPriest = this.actor.system.path === "priest";
         context.isCorrupted = this.actor.system.path === "corrupted";
         context.corruptedPowerOptions = Object.entries(CORRUPTED_POWERS).map(([key,data]) => ({key,label:data.label,selected:this.actor.system.corruptedPower === key}));
@@ -1950,10 +1960,59 @@ Hooks.once("init", () => {
       return item;
     }
 
+    async _evenTradeModifier(notes) {
+      if (this.actor.type !== "adventurer" || !this._activeInclinations().includes("evenTrade")) return 0;
+      const state = this.actor.system.evenTradeState;
+      if (state === "armed") {
+        await this.actor.update({"system.evenTradeState":"owed"});
+        notes.push("Even Trade: +1 Boon; next action owes a Bane");
+        return 1;
+      }
+      if (state === "owed") {
+        await this.actor.update({"system.evenTradeState":""});
+        notes.push("Even Trade: +1 Bane; debt cleared");
+        return -1;
+      }
+      return 0;
+    }
+
     async _onInclinationAction(event) {
       event.preventDefault();
       const action = event.currentTarget.dataset.inclinationAction;
       const incs = this._activeInclinations();
+      if (!game.user.isGM && !this.actor.isOwner) return;
+      if (action === "even-arm" && incs.includes("evenTrade") && !this.actor.system.evenTradeState) {
+        await this.actor.update({"system.evenTradeState":"armed"}); return this.render(false);
+      }
+      if (action === "even-cancel" && incs.includes("evenTrade") && this.actor.system.evenTradeState === "armed") {
+        await this.actor.update({"system.evenTradeState":""}); return this.render(false);
+      }
+      if (action === "even-manual" && incs.includes("evenTrade") && this.actor.system.evenTradeState) {
+        const owed = this.actor.system.evenTradeState === "owed";
+        const ok = await foundry.applications.api.DialogV2.confirm({window:{title:"Even Trade"},content:owed?"<p>Confirm you rolled the owed Bane on a manually resolved action.</p>":"<p>Confirm you used the Boon on a manually resolved action.</p>",yes:{label:"Confirm"},no:{label:"Cancel"},rejectClose:false});
+        if (ok) await this.actor.update({"system.evenTradeState":owed?"":"owed"});
+        return this.render(false);
+      }
+      if (action === "salescritter" && incs.includes("salescritter")) return this._rollUntargetedPool("Salescritter — lying or deceit",1,0,["Use for social checks involving deception."]);
+      if (action === "call-wild" && incs.includes("callOfTheWild")) {
+        const ok = await foundry.applications.api.DialogV2.confirm({window:{title:"Call of the Wild"},content:"<p>Confirm you are in the wilderness.</p>",yes:{label:"Call"},no:{label:"Cancel"},rejectClose:false});
+        if (!ok) return;
+        const roll = await (new Roll("1d6")).evaluate();
+        await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard("Call of the Wild",`<p>Arrival roll: <strong>${roll.total}</strong>. Higher means faster arrival; the RR decides timing and creature. In combat it attacks your enemies first.</p>`)});
+        return;
+      }
+      if ((action === "biter" && incs.includes("biter")) || (action === "sneak" && incs.includes("sneakAttack"))) {
+        const target = mossSingleAttackTarget(this.actor);
+        if (!target) return ui.notifications.warn("Target exactly one NPC.");
+        const sneak = action === "sneak";
+        if (sneak && this.actor.system.path === "shieldBearer") return ui.notifications.warn("Sneak Attack conflicts with Unmovable’s no-crit rule. Resolve with the RR.");
+        const ok = await foundry.applications.api.DialogV2.confirm({window:{title:sneak?"Sneak Attack":"Biter"},content:sneak?"<p>Confirm you successfully snuck up on this enemy and no no-crit restriction applies.</p>":"<p>Confirm this creature is currently grappling you. This bite is a free action.</p>",yes:{label:"Confirm hit"},no:{label:"Cancel"},rejectClose:false});
+        if (!ok) return;
+        const tokenUuid=mossTokenUuidFromTarget(target);
+        await mossRequestStrikeDamage(tokenUuid,1);
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard(sneak?"Sneak Attack":"Biter",`<p>Automatic hit against <strong>${foundry.utils.escapeHTML(target.name)}</strong>: 1 Strike.</p>${sneak?mossExplodeHtml(this.actor,1,5):"<p>Free action; no attack roll.</p>"}`),content:"",flags:{[SYSTEM_ID]:{attackTargetTokenUuid:tokenUuid}}});
+        return;
+      }
       if (action === "moss-pack-start") {
         if (!incs.includes("mossPack")) return;
         await this.actor.update({"system.karma":6});
@@ -3105,11 +3164,13 @@ Hooks.once("init", () => {
       const scarredArmorBoon = this._scarredBoonCount("armor");
       if (scarredArmorBoon) { boons += scarredArmorBoon; notes.push(`Scarred: +${scarredArmorBoon} Armor Save Boon${scarredArmorBoon===1?"":"s"}`); }
 
-      const diceCount = 1 + boons;
-      const formula = diceCount > 1 ? `${diceCount}d6kh1` : "1d6";
+      const trade = await this._evenTradeModifier(notes);
+      const net = boons + trade;
+      const diceCount = 1 + Math.abs(net);
+      const formula = diceCount > 1 ? `${diceCount}d6${net < 0 ? "kl1" : "kh1"}` : "1d6";
       let roll = await (new Roll(formula)).evaluate();
       let results = roll.dice[0]?.results?.map(r=>Number(r.result)) ?? [Number(roll.total ?? 0)];
-      let kept = Math.max(...results);
+      let kept = net < 0 ? Math.min(...results) : Math.max(...results);
 
       // Reptile Rider's Evasive Maneuvers still gets its once-per-round free reroll of a 1.
       if (s.path === "reptileRider" && s.reptileMounted && kept === 1 && game.combat?.started) {
@@ -3146,13 +3207,13 @@ Hooks.once("init", () => {
       const protectionText = protectionUsed ? `<p><strong>Whisper Stone of Protection</strong> takes the hit instead.</p>` : "";
       let resolved;
       if (blocked) {
-        resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep highest — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${protectionText}${noteText}</div>`;
+        resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${protectionText}${noteText}</div>`;
       } else {
         const hero = Number(this.actor.system?.heroDice ?? 0);
         const canHero = hero > 0 && !mossHeroDiceBlocked(this.actor);
         const naturalOneNote = kept === 1 ? `<p><small><strong>Natural 1:</strong> Karma cannot improve this die.</small></p>` : "";
         const heroButton = canHero ? `<button type="button" class="moss-npc-armor-hero-button" data-actor-uuid="${this.actor.uuid}" data-npc-name="${foundry.utils.escapeHTML(npcName)}" data-npc-result="${Number(npcResult)}" data-damage="${damage}" data-armor-target="${armorTarget}" data-target-token-uuid="${targetTokenUuid}" data-attacker-token-uuid="${attackerTokenUuid}">Use Hero Die (${hero})</button>` : "";
-        resolved = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep highest — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}${noteText}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${this.actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroButton}</span></div>`;
+        resolved = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}${noteText}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${this.actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroButton}</span></div>`;
       }
       await mossUpdateNpcDefenseCard(message, targetTokenUuid, resolved);
       return {roll, result:kept, blocked, damage, pendingHero:!blocked};
@@ -3299,6 +3360,10 @@ Hooks.once("init", () => {
       if (mode === "boon") { boons += 1; notes.push("Manual Boon"); }
       if (mode === "bane") { banes += 1; notes.push("Manual Bane"); }
 
+      if (this.actor.type === "adventurer") {
+        const trade = await this._evenTradeModifier(notes);
+        if (trade > 0) boons += trade; else banes -= trade;
+      }
       // Shield Bearer melee attacks are immune to Banes.
       if (this.actor.type === "adventurer" && s.path === "shieldBearer" && isMelee && banes) {
         notes.push(`Unmovable: ignored ${banes} Bane${banes === 1 ? "" : "s"}`);
@@ -3511,11 +3576,15 @@ Hooks.once("init", () => {
       }
 
       const target = Number(s.miraculousSave ?? 6);
-      const roll = await (new Roll("1d6")).evaluate();
+      const poisonNotes = [];
+      const greenBoon = this._activeInclinations().includes("greensFavored") ? 1 : 0;
+      const trade = await this._evenTradeModifier(poisonNotes);
+      const net = greenBoon + trade;
+      const roll = await (new Roll(net ? `${1+Math.abs(net)}d6${net<0?"kl1":"kh1"}` : "1d6")).evaluate();
       const result = Number(roll.total);
       let finalResult = result;
       let karmaSpent = 0;
-      const poisonResistance = this._activeInclinations().includes("poisonResistance") && !this._activeInclinations().includes("scarred");
+      const poisonResistance = this._activeInclinations().includes("poisonResistance") && !mossKarmaBlocked(this.actor);
 
       if (poisonResistance && result !== 1 && result < target) {
         const needed = Math.max(0, target - result);
@@ -3552,7 +3621,7 @@ Hooks.once("init", () => {
         flavor = `<strong>${saveLabel}</strong> — target ${target}+<br><strong>FAILURE</strong><br>Poison Marks: <strong>${marks}</strong><br>Poison Day: <strong>${poisonDays}</strong><br><small>At the beginning of each scene, lose Karma equal to your Poison Marks. A new daily Poison Save becomes available after the night's rest. If Poison remains through the end of Day 3, the critter dies in their sleep. ${poisonResistance ? `Poison Resistance allows Karma${karmaSpent ? `; ${karmaSpent} spent on this save` : ""}. ` : ""}Hero Dice cannot be used on Poison Saves.</small>`;
       }
 
-      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this.actor}), flavor});
+      await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this.actor}), flavor:flavor+(greenBoon?"<br><small>The Green’s Favored: +1 Boon.</small>":"")+(poisonNotes.length?"<br><small>"+poisonNotes.join(" • ")+"</small>":"")});
       this.render(false);
     }
 
@@ -3627,6 +3696,7 @@ Hooks.once("init", () => {
           "system.predatorState": "",
           "system.karmaAvailable": true,
           "system.predatorAbilityActive": false,
+          "system.evenTradeState": "",
           "system.crouchingCritterPrimed": false,
           "system.combatMedicRapidBandageRound": "",
           "system.combatMedicSurpriseUsedEnemies": [],
@@ -4172,7 +4242,8 @@ Hooks.once("init", () => {
         if (chosen == null) return null;
         target = Number(chosen) <= 0 ? 0 : Math.min(6, Math.max(2, Number(chosen) || 4));
       }
-      const net = Number(boons) - Number(banes);
+      const trade = await this._evenTradeModifier(notes);
+      const net = Number(boons) - Number(banes) + trade;
       const diceCount = 1 + Math.abs(net);
       const keep = net < 0 ? "low" : "high";
       const formula = diceCount > 1 ? `${diceCount}d6${keep === "low" ? "kl1" : "kh1"}` : "1d6";
@@ -4192,7 +4263,8 @@ Hooks.once("init", () => {
     }
 
     async _rollTargetPool(label, target, boons = 0, banes = 0, notes = [], awardFailureKarma = true) {
-      const net = Number(boons) - Number(banes);
+      const trade = await this._evenTradeModifier(notes);
+      const net = Number(boons) - Number(banes) + trade;
       const diceCount = 1 + Math.abs(net);
       const keep = net < 0 ? "low" : "high";
       const formula = diceCount > 1 ? `${diceCount}d6${keep === "low" ? "kl1" : "kh1"}` : "1d6";
