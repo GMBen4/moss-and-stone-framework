@@ -1,7 +1,7 @@
 import {registerGMTool} from './gm-tool-launcher.mjs';
 const SYSTEM_ID = "moss-and-stone-framework";
 const SYSTEM_VERSION = "0.2.7";
-const STARTER_ITEM_LIBRARY_VERSION = "1.6.0";
+const STARTER_ITEM_LIBRARY_VERSION = "0.2.8";
 
 function mossCard(title, body, tone = "") {
   const cls = tone ? ` moss-chat-${tone}` : "";
@@ -93,6 +93,12 @@ function mossStoneTouchedStatus(actor, combat = game.combat) {
   else if (!actor.system.predatorAbilityActive) reason = "Requires Predator Ability access this round.";
   else if (!stones.length) reason = "No usable charged Whisper Stones in your inventory.";
   return {selected:true,available:!reason,reason:reason || "Ready — randomly activate one carried stone without draining it.",count:stones.length};
+}
+
+function mossOrdinaryCorruption(sys,ones) {
+  const max=Math.max(0,Number(sys.strikes?.max??0)-ones);
+  const current=Math.max(0,Math.min(max,Number(sys.strikes?.value??0)-ones));
+  return {"system.strikes.max":max,"system.strikes.value":current,"system.corruptionPermanentLoss":Number(sys.corruptionPermanentLoss??0)+ones,"system.corruptedFlawCount":Number(sys.corruptedFlawCount??0)+ones,"system.corruptedStoneHollowed":ones>0&&current===0};
 }
 
 function mossPredatorPathAccess(path, state, hollowEyes, hollowTongue, scarred) {
@@ -1825,9 +1831,20 @@ async function mossGrantOracleWhisperStone(actor) {
   }
 }
 
+async function mossEnsureWhisperPreset(item) {
+  if (item.system?.preset && WHISPER_STONES[item.system.preset]) return item.system.preset;
+  const roll=await (new Roll("2d6")).evaluate();
+  const [table,row]=roll.dice[0]?.results?.map(r=>Number(r.result))??[];
+  const key=Object.keys(WHISPER_STONES).find(k=>k && WHISPER_STONES[k].table===table && WHISPER_STONES[k].row===row);
+  if (!key) throw Error("Could not determine Whisper Stone table and row.");
+  const data=WHISPER_STONES[key];
+  await item.update({"system.preset":key,"system.description":data.description,"system.table":table,"system.row":row});
+  return key;
+}
+
 async function mossRevealWhisperStone(item) {
   if (!item || item.type !== "whisperStone") return;
-  const preset = item.system?.preset ?? "";
+  const preset = await mossEnsureWhisperPreset(item);
   const data = WHISPER_STONES[preset];
   if (!data) return item.update({"system.identified":true});
   return item.update({
@@ -2621,7 +2638,7 @@ Hooks.once("init", () => {
       const sammichBonus = Number(sys.sammichTempStrikeBonus ?? 0);
       const starving = Number(sys.supplyEffects?.starving ?? 0);
       return {
-        maxStrikes: Math.max(0, Number(path.strikes ?? 3) + Number(species.strikeBonus ?? 0) + toughHide + sammichBonus - starving),
+        maxStrikes: Math.max(0, Number(path.strikes ?? 3) + Number(species.strikeBonus ?? 0) + toughHide + sammichBonus - starving - Math.max(0,Number(sys.corruptionPermanentLoss??0))),
         predatorDice: Math.max(1, Number(path.predator ?? 1) + Number(species.predatorBonus ?? 0) + predatorInclination),
         armorSave: Number(path.armor ?? 6),
         miraculousSave: Number(path.miraculous ?? 6)
@@ -3780,6 +3797,7 @@ Hooks.once("init", () => {
 
     async _onRoll(event) {
       event.preventDefault();
+      if (!game.user.isGM && (this.actor.system.corruptedStoneHollowed || this.actor.system.corruptedTransformed)) return ui.notifications.warn("This character has Hollowed. The RR takes control.");
       const kind = event.currentTarget.dataset.roll;
       const s = this.actor.system;
       if (["d6","boon","bane","salescritter"].includes(kind)) {
@@ -3864,6 +3882,7 @@ Hooks.once("init", () => {
 
     async _onAttack(event) {
       event.preventDefault();
+      if (!game.user.isGM && (this.actor.system.corruptedStoneHollowed || this.actor.system.corruptedTransformed)) return ui.notifications.warn("This character has Hollowed. The RR takes control.");
       const s = this.actor.system;
       const mode = event.currentTarget.dataset.attack || "normal";
       const damageTargetToken = mossSingleAttackTarget(this.actor);
@@ -4503,7 +4522,7 @@ Hooks.once("init", () => {
       let cured = 0;
       for (const a of adventurers) {
         if (!a || a.type !== "adventurer") continue;
-        if (a.system.poisonDead) continue;
+        if (a.system.poisonDead || a.system.corruptedStoneHollowed) continue;
         if (!(a.system.poisonActive || Number(a.system.poisonMarks ?? 0) > 0)) continue;
         await a.update({
           "system.poisonMarks":0,
@@ -4612,7 +4631,7 @@ Hooks.once("init", () => {
       await this.actor.update({"system.supplies.value": supplies - 1});
 
       for (const a of adventurers) {
-        if (a.system.poisonDead) continue;
+        if (a.system.poisonDead || a.system.corruptedStoneHollowed) continue;
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
         else if ([a.system.activeSammichPreset,a.system.activeSammichSecondaryPreset].includes("ghostPepper")) {
           // Ghost Pepper Stack blocks healing until the following day.
@@ -4685,7 +4704,7 @@ Hooks.once("init", () => {
       const clearedPenalties = await this._clearTravelPenaltyEffects(adventurers);
 
       for (const a of adventurers) {
-        if (a.system.poisonDead) continue;
+        if (a.system.poisonDead || a.system.corruptedStoneHollowed) continue;
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
         else if ([a.system.activeSammichPreset,a.system.activeSammichSecondaryPreset].includes("ghostPepper")) {
           // Ghost Pepper Stack blocks healing until the following day.
@@ -4761,7 +4780,7 @@ Hooks.once("init", () => {
       await this.actor.update(partyUpdates);
 
       for (const a of adventurers) {
-        if (a.system.poisonDead) continue;
+        if (a.system.poisonDead || a.system.corruptedStoneHollowed) continue;
         const e = foundry.utils.deepClone(a.system.supplyEffects ?? {starving:0,fatigued:false,noAmmo:false,damagedEquipment:false,hollow:false,brokenSpirits:false});
         const updates = {};
 
@@ -4909,11 +4928,13 @@ Hooks.once("init", () => {
 
     async _onItemUse(event, {preserveCharge=false} = {}) {
       event.preventDefault(); event.stopPropagation();
+      if (this.actor.system.corruptedStoneHollowed || this.actor.system.corruptedTransformed || this.actor.system.poisonDead) return ui.notifications.warn("This Adventurer is no longer able to use items.");
       const id=event.currentTarget.dataset.itemUse;
       const item=this.actor.items.get(id);
       if (!item) return;
       if (item.type === "whisperStone") {
-        if (item.system.drained) return ui.notifications.warn(`${item.name} is already drained.`);
+        if (item.system.drained || item.system.manualPending) return ui.notifications.warn("This stone is drained or awaiting I Read the Manual.");
+        await mossEnsureWhisperPreset(item);
         if (!preserveCharge && this.actor.system.path === "priest" && !item.system.identified) {
           const chosen = await this._priestChooseRandomWhisperEffect(item.system.preset);
           if (chosen && chosen !== item.system.preset) {
@@ -4945,9 +4966,19 @@ Hooks.once("init", () => {
         return;
       }
       if (item.type === "corruptedWhisperStone") {
-        const data = CORRUPTED_WHISPER_STONES[item.system.preset] ?? null;
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard(item.name || data?.label || "Corrupted Whisper Stone", `<p>${item.system.description || data?.description || "A dark and dangerous Corrupted Whisper Stone."}</p><p><small>Corrupted Whisper Stones are not depleted by use. The RR determines the casting dice based on the intended effect.</small></p>`, "danger")});
-        return;
+        if (this.actor.type !== "adventurer" || this.actor.system.path==="corrupted") return ui.notifications.warn("Use the innate Corrupted Path casting controls for a Corrupted Adventurer.");
+        const data = CORRUPTED_WHISPER_STONES[item.system.preset];
+        if (!data || !item.system.preset) return ui.notifications.warn("Select an official Corrupted Stone type.");
+        const prompt=await foundry.applications.api.DialogV2.prompt({window:{title:"Corrupted Whisper Stone — Cast"},content:`<p>${data.description}</p><p>Agree on the intent, anchoring and number of dice with the RR first. The spell always works; each rolled 1 costs a permanent Strike and adds a Flaw.</p><label>Intent<textarea name="intent" required></textarea></label><label>RR-approved dice<input name="dice" type="number" min="1" max="30" value="1" required></label>`,ok:{label:"Cast",callback:(_event,button)=>({intent:String(button.form.elements.intent.value).trim(),dice:Number(button.form.elements.dice.value)})},rejectClose:false});
+        if (!prompt) return;
+        if (!prompt.intent || !Number.isInteger(prompt.dice) || prompt.dice<1 || prompt.dice>30) return ui.notifications.warn("Enter the intended effect and 1–30 RR-approved dice.");
+        const roll=await (new Roll(prompt.dice+"d6")).evaluate();
+        const ones=(roll.dice[0]?.results??[]).filter(r=>Number(r.result)===1).length;
+        const sys=this.actor.system;
+        const outcome=mossOrdinaryCorruption(sys,ones);
+        if (ones) await this.actor.update(outcome);
+        await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard(data.label,`<p><strong>Intent:</strong> ${foundry.utils.escapeHTML(prompt.intent)}</p><p>The spell works. ${ones} rolled 1(s): ${ones} permanent Strike loss, ${ones} additional Flaw(s), and RR complications.</p><p>No Karma or Hero Dice may be used to prevent this cost. The stone is not consumed.</p>${outcome["system.corruptedStoneHollowed"]?"<p><strong>HOLLOW EYES:</strong> the character is no longer a playable Adventurer. RR takes control.</p>":""}`,ones?"danger":"success")});
+        return this.render(false);
       }
       if (item.type === "sammich") {
         if (this.actor.system.path === "corrupted") return ui.notifications.warn(`${this.actor.name} is Corrupted. Not the Same Critter prevents consumable items such as Sammiches from affecting them.`);
@@ -4999,10 +5030,10 @@ Hooks.once("init", () => {
         let healed=0, poisonCleared=0, blocked=0;
         for (const a of adventurers) {
           const updates={};
-          if (a.system.path !== "corrupted" && !a.system.poisonDead && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
+          if (a.system.path !== "corrupted" && !a.system.poisonDead && !a.system.corruptedStoneHollowed && (a.system.poisonActive || Number(a.system.poisonMarks??0)>0)) {
             updates["system.poisonMarks"]=0; updates["system.poisonActive"]=false; updates["system.poisonDays"]=0; updates["system.poisonDailySaveUsed"]=false; updates["system.poisonDead"]=false; updates["system.poisonTerminal"]=false; updates["system.poisonCurePending"]=false; poisonCleared++;
           }
-          if (a.system.path !== "corrupted" && !a.system.poisonDead && !this._healingBlocked(a)) {
+          if (a.system.path !== "corrupted" && !a.system.poisonDead && !a.system.corruptedStoneHollowed && !this._healingBlocked(a)) {
             const cur=Number(a.system.strikes?.value??0), max=Number(a.system.strikes?.max??cur);
             if (cur<max) { updates["system.strikes.value"]=Math.min(max,cur+1); healed++; }
           } else if (this._healingBlocked(a)) blocked++;
@@ -5211,6 +5242,22 @@ async function ensureToHitDefaults() {
     }
   }
   if (updates.length) await Promise.allSettled(updates);
+}
+
+async function ensureV028Items() {
+  if (!game.user?.isGM) return;
+  const catalogs={whisperStone:WHISPER_STONES,corruptedWhisperStone:CORRUPTED_WHISPER_STONES,sammich:SAMMICHES,tinkerTool:TINKER_TOOLS};
+  const oldNames={arcing:"Whisper Arcing",spokenPersuasion:"Whisper Stone of Spoken Persuasion",open:"Whisper Stone of the Open",firestarter:"Firestarter/Lighter",habenero:"Hollerin' Habenero Hoagie"};
+  const actors=[...(game.actors??[])];
+  for (const scene of game.scenes??[]) for (const token of scene.tokens??[]) if (token.actor && !actors.some(a=>a.uuid===token.actor.uuid)) actors.push(token.actor);
+  for (const item of [...(game.items??[]),...actors.flatMap(a=>Array.from(a.items??[]))]) {
+    const data=catalogs[item.type]?.[item.system?.preset];
+    if (!data || !item.system.preset || item.getFlag(SYSTEM_ID,"v028Catalog")) continue;
+    const updates={"system.description":data.description,[`flags.${SYSTEM_ID}.v028Catalog`]:true};
+    if (item.system.description && item.system.description!==data.description) updates[`flags.${SYSTEM_ID}.v028PreviousDescription`]=item.system.description;
+    if (item.name===oldNames[item.system.preset] && !(item.type==="whisperStone"&&!item.system.identified&&item.getFlag(SYSTEM_ID,"hiddenWhisperName"))) updates.name=data.label;
+    await item.update(updates);
+  }
 }
 
 async function ensureV027Catalog() {
@@ -5543,6 +5590,7 @@ Hooks.once("ready", async () => {
     await ensureV024CoreMigration();
     await ensureV026HunterStats();
     await ensureV027Catalog();
+    await ensureV028Items();
     await installStarterItems();
   } catch (error) {
     console.error("Moss and Stone | Failed to install starter items", error);
