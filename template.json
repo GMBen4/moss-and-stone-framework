@@ -136,7 +136,10 @@
       "cowboyTarget": "",
       "cowboyCombat": "",
       "randomPredatorAbility": "",
-      "randomPredatorCombat": ""
+      "randomPredatorCombat": "",
+      "crouchingCritterCombat": "",
+      "stoneTouchedItem": "",
+      "stoneTouchedApplied": ""
     },
     "enemy": {
       "templates": [
