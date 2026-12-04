@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.2.8 — Official Moss & Stone v0.24: Items & Equipment (test candidate)
+
+- Reviewed 36 Whisper Stones, 6 Corrupted Whisper Stones, 18 Sammiches and 18 Tinker Tools. Private catalog text follows the supplied PDF, including duration and reference notes. Renamed Arcing, Persuasion, Removal and Firestarter while retaining preset IDs.
+- Migrates existing preset item descriptions, archiving old text; preserves item quantities, charges, identification flags and Scholar pending-use state. Active Sammich description migrates without rerolling Mystery Meat.
+- A blank Whisper Stone determines its table and row using two dice on first identification/use. Existing hidden, preassigned stones retain their fixed effect. Ordinary party Healing/Protection uses active GM relay when necessary; preserves Stone Touched and Scholar charge handling.
+- Pepper Panini: automatic bite action after confirming melee range, enemy rolls 1d6 and loses one Strike unless it rolls 6. No player attack roll.
+- Sammich overnight expiry applies to all party rest paths; first-night Ghost Pepper healing restriction applies before expiration. Ice Cream grants temporary Hero Dice, spent before ordinary dice; PBJ records dice spent during its effect for next day. A replacement removes unused Ice Cream dice and Egg bonus, but already earned PBJ returns persist until next day. Habenero risk action limited once per combat round (turn model).
+- Ordinary Corrupted Whisper Stone casting: RR-approved intent/dice, per-1 permanent maximum/current Strike loss, additional Flaw count, Hollow Eyes state, no Karma/Hero Dice mitigation. Corrupted Path retains normal damage and Hero Die rerolls; zero Strikes marks Hollow Tongue. RR describes flaws, complications, anchoring, NPC conversion and ownership transfer manually.
+- Green's Favored, Lucky and Champion Poison Save Boons follow the prior Miraculous Save interpretation, pending clarification.
+- Narrative item effects (e.g. positioning, portals, summoning, Haze, Reflection, Deep Fried Delight, Mushroom Melt) remain description/RR adjudicated; no new automatic turn denial or movement. Public redistribution of exact text requires creator authorization.
+
 ## v0.2.7 — Official Moss & Stone v0.24: Inclinations & Predator Abilities (test candidate)
 
 - Pass 3 retest: all Predator Ability descriptions use the supplied v0.24 wording (pages 42–43, whitespace normalized). Kept separate automation status hints. Ride 'em, Cowboy thrown-off Armor Save now uses damage-aware defense, Protection and Hero Dice; an unresolved failed save costs one Strike, using ordinary hit damage as a default because the ability does not specify a separate amount.
