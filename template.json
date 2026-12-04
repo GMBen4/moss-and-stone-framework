@@ -129,7 +129,14 @@
       "mossEdibleHealingPending": false,
       "frogTargetTokenUuid": "",
       "familiarScentsGroup": "",
-      "evenTradeState": ""
+      "evenTradeState": "",
+      "stoneTouchedCombat": "",
+      "closeGapTarget": "",
+      "closeGapRound": "",
+      "cowboyTarget": "",
+      "cowboyCombat": "",
+      "randomPredatorAbility": "",
+      "randomPredatorCombat": ""
     },
     "enemy": {
       "templates": [
