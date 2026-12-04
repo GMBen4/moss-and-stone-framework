@@ -140,7 +140,7 @@
     {{#if system.poisonActive}}<div class="danger-status"><strong>POISONED:</strong> {{system.poisonMarks}} Poison Mark(s). Lose that much Karma at the beginning of each scene. Poison Day {{system.poisonDays}}; a Daily Poison Save may be attempted once each day.</div>{{/if}}
     {{#if system.poisonDead}}<div class="danger-status"><strong>POISON — DECEASED:</strong> this critter remained Poisoned through the end of the third day and perished in their sleep.</div>{{/if}}
     {{#if supplyEffectsText}}<label>Travel Penalties<textarea class="reference-text compact-reference" readonly>{{supplyEffectsText}}</textarea></label>{{/if}}
-    {{#if brokenSpiritsActive}}<label>Broken Spirits — Lost Inclination<select name="system.suppressedInclination">{{#each suppressedInclinationOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
+    {{#if brokenSpiritsActive}}<label>Hollow — Lost Inclination<select name="system.suppressedInclination">{{#each suppressedInclinationOptions}}<option value="{{key}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>{{/if}}
     {{#if damagedEquipmentCritVulnerable}}<div class="danger-status"><strong>DAMAGED EQUIPMENT:</strong> Armor was already 6+, so enemies crit you on 5+ until you rest at a Safe Zone.</div>{{/if}}
   </section>
 
@@ -178,6 +178,20 @@
       {{#if hasInclinationTools}}
       <section class="choice-block inclination-tools">
         <h3>Inclination Tools</h3>
+        <div class="path-action-grid">
+          {{#if hasSalescritter}}<button type="button" data-inclination-action="salescritter">Salescritter — Deception</button>{{/if}}
+          {{#if hasSneakAttack}}<button type="button" data-inclination-action="sneak">Sneak Attack — Confirm Surprise Hit</button>{{/if}}
+          {{#if hasBiter}}<button type="button" data-inclination-action="biter">Biter — Free Grapple Bite</button>{{/if}}
+          {{#if hasCallOfTheWild}}<button type="button" data-inclination-action="call-wild">Call of the Wild</button>{{/if}}
+          {{#if hasEvenTrade}}
+            {{#if evenTradeReady}}<button type="button" data-inclination-action="even-arm">Even Trade — Prime Boon</button>{{/if}}
+            {{#if evenTradeArmed}}<button type="button" data-inclination-action="even-cancel">Cancel Primed Boon</button>{{/if}}
+            {{#if evenTradeOwed}}<span class="status-note">Even Trade — next action owes a Bane</span>{{/if}}
+            {{#if evenTradeState}}<button type="button" data-inclination-action="even-manual">Record Trade on Manual Action</button>{{/if}}
+          {{/if}}
+        </div>
+        {{#if hasEvenTrade}}<p class="rules-note">Core checks, attacks and saves apply the primed Boon or owed Bane automatically. For a separately adjudicated action use the manual recording button. Scene transitions clear the trade.</p>{{/if}}
+        {{#if hasFamiliarScents}}<label>Familiar Scents — creature group<input name="system.familiarScentsGroup" type="text" value="{{system.familiarScentsGroup}}" placeholder="e.g. birds, fish, Critters"></label>{{/if}}
         {{#if hasMossPack}}
           <div class="path-resource-line"><strong>Moss Pack</strong><button type="button" data-inclination-action="moss-pack-start">Set Session Start — 6 Karma</button></div>
         {{/if}}
