@@ -8,7 +8,7 @@ function mossCard(title, body, tone = "") {
   return `<div class="moss-chat moss-roll-card${cls}"><h3>${title}</h3>${body}</div>`;
 }
 
-// Dice So Nice listens for displayed rolls, but Bug-Fu and Feisty are intentionally
+// Dice So Nice listens for displayed rolls, but Bug-Fu supplemental rolls are intentionally
 // folded into the parent Attack chat card rather than posting separate messages.
 // Send those supplemental rolls directly to DSN when it is active so the 3D dice
 // still appear without cluttering chat. This is a no-op when DSN is not installed.
@@ -831,8 +831,8 @@ const INCLINATIONS = {
   rangedTraining: { label: "Ranged Training", rules: "Boon to ranged attacks. This does not stack with other ranged Boons." },
   mossPack: { label: "Moss Pack", rules: "Start the session with 6 Karma instead of 3." },
   squirrelyInspiration: { label: "Squirrely Inspiration", rules: "You can only be knocked prone by a crit, and you have a 4+ Miraculous Save when falling." },
-  familiarScents: { label: "Familiar Scents", rules: "Boon to all social checks." },
-  sharpInstincts: { label: "Sharp Instincts", rules: "You cannot be surprised and have a Boon to avoiding traps." },
+  salescritter: { label: "Salescritter", rules: "Boon to social checks involving lying or deceit." },
+  familiarScents: { label: "Familiar Scents", rules: "Choose a group of creatures. They will not harm you unless provoked." },
   mossTouched: { label: "Moss Touched", rules: "Start with 2 Hero Dice instead of 1." },
   mossGiver: { label: "Moss Giver", rules: "You can share your Karma with anyone you can see." },
   lockpicking: { label: "Lockpicking", rules: "With lockpicking tools, normal mechanical locks always open. Roll 1d6 for how long it takes; lower is slower. Start with 3 lockpicks; a 1 breaks one." },
@@ -840,28 +840,28 @@ const INCLINATIONS = {
   quickPaws: { label: "Quick Paws", rules: "Given the opportunity, steal small objects unnoticed unless you roll a 1." },
   highStrung: { label: "High Strung", rules: "After a trap triggers, roll with a Boon to avoid its consequences. If an ambush leaves you Surprised, your Armor Saves have a Boon during the first round." },
   dumpsterDiver: { label: "Dumpster Diver", rules: "You sense nearby hidden treasure, though not necessarily its exact location." },
-  sneakAttack: { label: "Sneak Attack", rules: "If you successfully sneak up on an enemy, roll 3d6 for the attack. Each die is a separate hit and may crit independently." },
+  sneakAttack: { label: "Sneak Attack", rules: "After successfully sneaking up on an enemy, automatically hit for a guaranteed crit; crit confirmations succeed on 5+." },
   motivator: { label: "Motivator", rules: "Use your combat action to give another player an additional Boon to an action of their choice." },
   chef: { label: "Chef", rules: "Start with 2 sammiches of your choice. At a Safe Zone, make a number of random sammiches equal to the Safe Zone Tier." },
-  hollowTongueKiller: { label: "Hollow Tongue Killer", rules: "A rolled 6 against a Hollow Tongue counts as 2 Strikes and crits normally." },
+  hollowTongueKiller: { label: "Hollow Killer", rules: "A rolled 6 against a Hollow counts as 2 Strikes and crits normally." },
   engineer: { label: "Engineer", rules: "Carry 2 Tinker Tools. For Tinker Tool acquisition, you may roll a Tier higher than the Safe Zone or roll twice." },
   predator: { label: "Predator", rules: "+1 Boon to your Predator Rating." },
   climber: { label: "Climber", rules: "Boon to climbing." },
   toughHide: { label: "Tough Hide", rules: "Gain +1 Strike." },
   lightSleeper: { label: "Light Sleeper", rules: "You can remain alert while sleeping, preventing sneak attacks." },
   poisonResistance: { label: "Poison Resistance", rules: "You can use Karma on Poison Saves." },
-  biter: { label: "Biter", rules: "When grappled, use your Action to bite the creature holding you and deal 1 Strike without rolling." },
+  biter: { label: "Biter", rules: "When grappled, bite the creature holding you as a free action; deal 1 Strike without rolling." },
   meleeSpecialist: { label: "Melee Specialist", rules: "Melee attacks crit on 5+." },
   rangedSpecialist: { label: "Ranged Specialist", rules: "Ranged attacks crit on 5+." },
   possumTricks: { label: "Possum Tricks", rules: "If you are the last one standing, pretend to be dead on 5+ to trick predators into leaving you alone. Karma may be used." },
-  evenTrade: { label: "Even Trade", rules: "Add a Boon to an action by adding a Bane to your next action. You cannot add another Boon this way until that Bane has been rolled." },
+  evenTrade: { label: "Even Trade", rules: "Take a Boon on an action in exchange for a Bane on the next action in the same scene. No further Boon until the owed Bane has been rolled." },
   allInTheVibes: { label: "All in the Vibes", rules: "Roll 4+ on 1d6 to identify a Whisper Stone. Karma may be used, but you may only roll once." },
   scarred: { label: "Scarred", rules: "Gain +1 Boon to any two action types of your choice; these Boons can stack. You are permanently unable to use Karma on your rolls." },
   strongEyes: { label: "Strong Eyes", rules: "Protect your eyes from blinding effects such as dirt or bright light on anything but a 1." },
   trainedNose: { label: "Trained Nose", rules: "With a sniff, tell whether food or a plant is poisonous." },
   combatTested: { label: "Combat Tested", rules: "Enemies need 4+ to hit you instead of the normal 3+." },
-  feisty: { label: "Feisty", rules: "Gain a second melee attack that only hits on a 6, but can still crit and crit-confirm normally." },
-  greensFavored: { label: "The Green's Favored", rules: "Boon to Miraculous Saves. This does not apply to Poison Saves." },
+  callOfTheWild: { label: "Call of the Wild", rules: "In the wilderness, imitate a large animal’s cry and roll 1d6. Higher rolls mean faster arrival. In combat the animal attacks your enemies first; escape before it turns on you." },
+  greensFavored: { label: "The Green's Favored", rules: "Boon to Miraculous Saves, including Poison Saves (which still prohibit Hero Dice and normally prohibit Karma)." },
   agile: { label: "Agile", rules: "Boon to precarious actions such as balancing, catching a ledge, or staying upright on unstable ground." }
 };
 
@@ -871,9 +871,9 @@ const PREDATOR_ABILITIES = {
   meatEater: { label: "Meat Eater", rules: "When you land the finishing blow with a melee attack, restore 1 Strike. Once per encounter." },
   durable: { label: "Durable", rules: "+1 temporary Strike. Can only trigger once per combat." },
   taunt: { label: "Taunt", rules: "Choose an enemy; it must attack you first with its most dangerous available attack that turn. Extra attacks may hit players directly Next to you; if none are Next to you, all attacks focus on you." },
-  heightenedSenses: { label: "Heightened Senses", rules: "You can see or sniff out enemies that were otherwise hidden." },
+  stoneTouched: { label: "Stone Touched", rules: "Once per combat, randomly activate a carried Whisper Stone without consuming its charge." },
   distract: { label: "Distract", rules: "Negate an enemy's confirmed crits for 1 Karma per confirmed crit. Free action, any number of times in the round, but only against one enemy per round." },
-  rideEmCowboy: { label: "Ride 'em, Cowboy", rules: "If a larger enemy is Near, automatically climb onto it. It rolls as though grappled; your attacks against it gain a Boon. It cannot try to break free until next round. If thrown off, make an Armor Save." },
+  rideEmCowboy: { label: "Ride 'em, Cowboy", rules: "If a larger enemy is Near, automatically climb onto it. It rolls as though grappled; your attacks against it gain a Boon. If thrown off, make an Armor Save." },
   predatorPanic: { label: "Predator Panic", rules: "When you lose the Predator Roll, double your movement and gain a Boon to avoiding grapples and ranged attacks." },
   counterAttack: { label: "Counter-Attack", rules: "Once per round, after a successful Armor Save, make a retaliatory attack." },
   defiant: { label: "Defiant", rules: "While on your last Strike, add 1 Boon to your Armor Save." },
@@ -882,7 +882,7 @@ const PREDATOR_ABILITIES = {
   rally: { label: "Rally", rules: "Gain a Boon to the next Predator Roll, plus one additional Boon for each ally adjacent to you when the round ends." },
   analyzer: { label: "Analyzer", rules: "Instead of attacking, assess the enemy. You or one chosen player gains a Boon to crit confirmations. This cannot stack with itself, but can stack with other Inclinations." },
   letErRip: { label: "Let 'er Rip!", rules: "Release a pungent odor. Enemies only target you if no other target is available that round." },
-  closeTheGap: { label: "Close the Gap", rules: "Close from Near or Far, including through rough terrain, for free. Your first attack against that enemy gains two Boons." },
+  closeTheGap: { label: "Close the Gap", rules: "Close the distance from Far range for free, including through rough terrain. Your first attack against that enemy gains two Boons." },
   eyeForAnEye: { label: "Eye for an Eye", rules: "Whenever you take damage, the creature that attacked you also takes 1 damage." },
   brutalPaws: { label: "Brutal Paws", rules: "After hitting an enemy, attack another enemy Next to you. Continue once per enemy while each previous attack hits; a miss ends the chain." },
   crouchingCritter: { label: "Crouching Critter, Hidden Predator", rules: "After you fail the Predator Roll, your next successful attack is a guaranteed crit and its crit-confirm rolls have a Boon. Once per failed Predator Roll." }
@@ -1748,11 +1748,10 @@ Hooks.once("init", () => {
         if (incs.includes("scarred")) autoNotes.push(`Scarred: Karma can never be used on your rolls.${[this.actor.system.scarredBoon1,this.actor.system.scarredBoon2].filter(Boolean).length ? ` Chosen Boons: ${[this.actor.system.scarredBoon1,this.actor.system.scarredBoon2].filter(Boolean).join(", ")}.` : ""}`);
         if (incs.includes("mossPack")) autoNotes.push("Moss Pack: start each session with 6 Karma.");
         if (incs.includes("mossTouched")) autoNotes.push("Moss Touched: start each session with 2 Hero Dice.");
-        if (incs.includes("hollowTongueKiller")) autoNotes.push("Hollow Tongue Killer: a kept 6 against a targeted Hollow Tongue deals 2 base Strikes and crits normally.");
+        if (incs.includes("hollowTongueKiller")) autoNotes.push("Hollow Killer: a kept 6 against a targeted Hollow deals 2 base Strikes and crits normally.");
         if (incs.includes("combatTested")) autoNotes.push("Combat Tested: enemies need 4+ to hit you.");
-        if (incs.includes("feisty")) autoNotes.push("Feisty: melee attacks automatically trigger a second attack that only hits on a natural 6.");
         if (this.actor.system.species === "hare") autoNotes.push("Hare: Miraculous Saves automatically gain 1 Boon.");
-        if (incs.includes("greensFavored")) autoNotes.push("The Green's Favored: Miraculous Saves automatically gain 1 Boon (not Poison Saves).");
+        if (incs.includes("greensFavored")) autoNotes.push("The Green's Favored: Miraculous Saves and Poison Saves automatically gain 1 Boon.");
         if (predatorAbility === "defiant" && this.actor.system.predatorAbilityActive && Number(this.actor.system.strikes?.value ?? 0) === 1) autoNotes.push("Defiant is active: Armor Saves automatically gain 1 Boon while on your last Strike.");
         if (predatorAbility === "berserker" && this.actor.system.predatorAbilityActive && Number(this.actor.system.strikes?.value ?? 0) === 1) autoNotes.push("Berserker is active: successful attacks deal 2 base Strikes while on your last Strike.");
         if (predatorAbility === "predatorPanic" && predatorState === "loss") autoNotes.push("Predator Panic is active: movement is doubled and you gain a Boon to avoiding grapples and ranged attacks.");
@@ -1799,7 +1798,6 @@ Hooks.once("init", () => {
         context.hasChef = incs.includes("chef");
         context.hasHollowTongueKiller = incs.includes("hollowTongueKiller");
         context.hasCombatTested = incs.includes("combatTested");
-        context.hasFeisty = incs.includes("feisty");
         context.hasScarred = incs.includes("scarred");
         const scarredChoices = [
           ["", "— Choose action type —"], ["melee", "Melee Attacks"], ["ranged", "Ranged Attacks"],
@@ -1904,7 +1902,7 @@ Hooks.once("init", () => {
     _activeInclinations(actor = this.actor) {
       const s = actor.system;
       const suppressed = s.supplyEffects?.hollow ? String(s.suppressedInclination ?? "") : "";
-      return this._allInclinations(actor).filter(i => i !== suppressed);
+      return this._allInclinations(actor).filter(i => i !== suppressed && Boolean(INCLINATIONS[i]));
     }
 
     _targetToHit(actor) {
@@ -3342,9 +3340,9 @@ Hooks.once("init", () => {
         if (isSwarmStrike) { critDisabled = true; notes.push("Swarm Strike cannot crit"); }
       }
 
-      const targetedHollowTongue = this.actor.type === "adventurer" && Array.from(game.user?.targets ?? []).some(t=>t.actor?.type==="enemy" && Boolean(t.actor.system.isHollowTongue));
+      const targetedHollowTongue = this.actor.type === "adventurer" && mossIsHollow(damageTargetToken.actor);
       const hollowTongueKillerHit = this.actor.type === "adventurer" && incs.includes("hollowTongueKiller") && targetedHollowTongue && kept === 6 && success;
-      if (hollowTongueKillerHit) notes.push("Hollow Tongue Killer: rolled 6 against a Hollow Tongue, 2 base Strikes");
+      if (hollowTongueKillerHit) notes.push("Hollow Killer: rolled 6 against a Hollow, 2 base Strikes");
       const crouchingPrimed = this.actor.type === "adventurer" && s.predatorAbility === "crouchingCritter" && s.crouchingCritterPrimed;
       const bloodlustPrimed = this.actor.type === "adventurer" && s.path === "barbarian" && Boolean(s.barbarianBloodlustPrimed);
       if (bloodlustPrimed) notes.push("Bloodlust: next eligible hit is a guaranteed crit");
@@ -3430,36 +3428,6 @@ Hooks.once("init", () => {
         bugFuText = `<hr><strong>Bug-Fu</strong>: rolled <strong>${bugDie}</strong> — <strong>${bugHit ? "HIT" : "MISS"}</strong>${bugHit ? `<br>Bug-Fu Damage: <strong>${bugStrikes} Strike${bugStrikes === 1 ? "" : "s"}</strong>` : ""}${bugConfirms.length ? `<br>Crit confirmations: ${bugConfirms.join(", ")}` : ""}<br><small>Bug-Fu automatically accompanies Natural / Bare Paws attacks and only hits on a natural 6.</small>`;
       }
 
-      let feistyText = "";
-      if (this.actor.type === "adventurer" && incs.includes("feisty") && isMelee) {
-        const feistyRoll = await (new Roll("1d6")).evaluate();
-        supplemental3DRolls.push(feistyRoll);
-        const feistyDie = Number(feistyRoll.total);
-        const feistyHit = feistyDie === 6;
-        const feistyHTK = feistyHit && incs.includes("hollowTongueKiller") && targetedHollowTongue;
-        const feistyCritAllowed = s.path !== "shieldBearer";
-        let feistyStrikes = feistyHit ? (feistyHTK ? 2 : 1) : 0;
-        const feistyConfirms = [];
-        if (feistyHit && feistyCritAllowed) {
-          let confirming = true;
-          while (confirming) {
-            const confirmRoll = await (new Roll("1d6")).evaluate();
-            supplemental3DRolls.push(confirmRoll);
-            const value = Number(confirmRoll.total);
-            feistyConfirms.push(value);
-            if (value >= confirmThreshold) feistyStrikes += 1;
-            else confirming = false;
-          }
-        }
-        supplementalImmediateStrikes += feistyStrikes;
-        const feistyNotes = [
-          feistyHTK ? "Hollow Tongue Killer makes the natural 6 deal 2 base Strikes" : "",
-          !feistyCritAllowed ? "Unmovable prevents this Shield Bearer melee attack from critting" : ""
-        ].filter(Boolean).join(" • ");
-        feistyText = `<hr><strong>Feisty</strong>: rolled <strong>${feistyDie}</strong> — <strong>${feistyHit ? "HIT" : "MISS"}</strong>${feistyHit ? `<br>Feisty Damage: <strong>${feistyStrikes} Strike${feistyStrikes===1?"":"s"}</strong>` : ""}${feistyConfirms.length ? `<br>Crit confirmations: ${feistyConfirms.join(", ")}` : ""}${feistyNotes ? `<br><small>${feistyNotes}</small>` : ""}<br><small>Feisty automatically adds a second melee attack. It only hits on a natural 6 and can crit/confirm normally unless another rule prevents crits.</small>`;
-      }
-
-
       const poolText = net === 0 ? "1d6" : net > 0 ? `${diceCount}d6 keep highest (${net} net Boon${net === 1 ? "" : "s"})` : `${diceCount}d6 keep lowest (${Math.abs(net)} net Bane${Math.abs(net) === 1 ? "" : "s"})`;
       const critText = isCrit ? `<br><strong>CRIT!</strong>${crouchingPrimed ? " Guaranteed by Crouching Critter." : ""}${bloodlustPrimed ? " Guaranteed by Bloodlust." : ""}` : "";
       const noteText = notes.length ? `<br><small>${notes.join(" • ")}</small>` : "";
@@ -3489,7 +3457,7 @@ Hooks.once("init", () => {
       const decisions = !success ? mossDecisionHtml(this.actor, "Attack", kept, target) : "";
       await roll.toMessage({
         speaker: ChatMessage.getSpeaker({actor: this.actor}),
-        flavor: `<div class="moss-chat moss-roll-card${success ? " moss-chat-success" : " moss-chat-danger"}"><h3>${this.actor.name} — Attack</h3><p>Target: <strong>${foundry.utils.escapeHTML(damageTargetToken.name ?? damageTargetToken.actor?.name ?? "NPC")}</strong> — To Hit <strong>${target}+</strong></p><p>${poolText}; kept <strong><span class="moss-kept-value">${kept}</span></strong></p><p class="moss-result ${success ? "success" : "failure"}">${success ? "HIT" : "MISS"}</p>${critText}${damageText}${noteText}${bugFuText}${feistyText}${decisions}</div>`,
+        flavor: `<div class="moss-chat moss-roll-card${success ? " moss-chat-success" : " moss-chat-danger"}"><h3>${this.actor.name} — Attack</h3><p>Target: <strong>${foundry.utils.escapeHTML(damageTargetToken.name ?? damageTargetToken.actor?.name ?? "NPC")}</strong> — To Hit <strong>${target}+</strong></p><p>${poolText}; kept <strong><span class="moss-kept-value">${kept}</span></strong></p><p class="moss-result ${success ? "success" : "failure"}">${success ? "HIT" : "MISS"}</p>${critText}${damageText}${noteText}${bugFuText}${decisions}</div>`,
         flags: {[SYSTEM_ID]: {attackTargetTokenUuid: damageTargetTokenUuid}}
       });
       const immediateDamage = (success ? strikes : 0) + supplementalImmediateStrikes;
@@ -4550,6 +4518,31 @@ async function ensureToHitDefaults() {
   if (updates.length) await Promise.allSettled(updates);
 }
 
+async function ensureV027Catalog() {
+  if (!game.user?.isGM) return;
+  const actors = [...(game.actors ?? [])];
+  for (const scene of game.scenes ?? []) for (const token of scene.tokens ?? []) {
+    const actor = token.actor;
+    if (actor && !actors.some(a => a.uuid === actor.uuid)) actors.push(actor);
+  }
+  for (const actor of actors) {
+    if (actor.type !== "adventurer" || actor.getFlag(SYSTEM_ID,"v027Catalog")) continue;
+    const s = actor.system;
+    const archived = {...(actor.getFlag(SYSTEM_ID,"v027RetiredChoices") ?? {})};
+    const updates = {};
+    for (const field of ["inclination1","inclination2","inclination3","suppressedInclination"]) {
+      if (["sharpInstincts","feisty"].includes(s[field])) { archived[field] = s[field]; updates["system."+field] = ""; }
+    }
+    if (s.predatorAbility === "heightenedSenses") {
+      archived.predatorAbility = s.predatorAbility;
+      updates["system.predatorAbility"] = "stoneTouched";
+    }
+    updates[`flags.${SYSTEM_ID}.v027RetiredChoices`] = archived;
+    updates[`flags.${SYSTEM_ID}.v027Catalog`] = true;
+    await actor.update(updates);
+  }
+}
+
 async function ensureV026HunterStats() {
   if (!game.user?.isGM) return;
   const actors = [...(game.actors ?? [])];
@@ -4827,6 +4820,7 @@ Hooks.once("ready", async () => {
     await ensureToHitDefaults();
     await ensureV024CoreMigration();
     await ensureV026HunterStats();
+    await ensureV027Catalog();
     await installStarterItems();
   } catch (error) {
     console.error("Moss and Stone | Failed to install starter items", error);
