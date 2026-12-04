@@ -142,7 +142,9 @@
       "stoneTouchedApplied": "",
       "sammichExtraHeroDice": 0,
       "sammichHeroDiceOwed": 0,
-      "sammichHabeneroTurn": ""
+      "sammichHabeneroTurn": "",
+      "corruptionPermanentLoss": 0,
+      "corruptedStoneHollowed": false
     },
     "enemy": {
       "templates": [
