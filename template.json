@@ -127,7 +127,9 @@
       "poisonDailySaveUsed": false,
       "poisonDead": false,
       "mossEdibleHealingPending": false,
-      "frogTargetTokenUuid": ""
+      "frogTargetTokenUuid": "",
+      "familiarScentsGroup": "",
+      "evenTradeState": ""
     },
     "enemy": {
       "templates": [
