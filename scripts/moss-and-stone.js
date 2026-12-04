@@ -65,6 +65,12 @@ function mossFightingHollow() {
   return Boolean(game.combat?.started && Array.from(game.combat.combatants ?? []).some(c => mossIsHollow(c.actor)));
 }
 
+function mossEffectivePredatorAbility(actor) {
+  const s = actor?.system ?? {};
+  if (s.predatorAbility !== "unpredictableCritter") return s.predatorAbility || "";
+  return game.combat?.started && s.randomPredatorCombat === game.combat.id ? s.randomPredatorAbility || "" : "";
+}
+
 function mossPredatorPathAccess(path, state, hollowEyes, hollowTongue, scarred) {
   const hollow = Boolean(hollowEyes || hollowTongue);
   return {
@@ -1731,7 +1737,7 @@ Hooks.once("init", () => {
         const hollowTongueForKarma = activeCombatActorsForKarma.some(a => a.type === "enemy" && Boolean(a.system.isHollowTongue));
         const scarredForKarma = this._activeInclinations().includes("scarred");
         context.karmaStateLabel = scarredForKarma ? "LOCKED — SCARRED" : this.actor.system.path === "priest" && mossFightingHollow() ? "AVAILABLE — RIGHTEOUS FURY" : hollowTongueForKarma && this.actor.system.path !== "priest" ? "LOCKED — HOLLOW TONGUE" : this.actor.system.predatorState ? (this.actor.system.karmaAvailable ? "AVAILABLE" : "LOCKED") : "NORMAL";
-        const predatorAbility = this.actor.system.predatorAbility;
+        const predatorAbility = mossEffectivePredatorAbility(this.actor);
         const predatorState = this.actor.system.predatorState;
         context.predatorAbilityStateLabel = this.actor.system.path === "hollowTongueHunter" && mossFightingHollow() ? "ACTIVE — MADE FOR THIS" : predatorAbility === "predatorPanic" && predatorState === "loss" ? "ACTIVE — Prey trigger" : predatorAbility === "crouchingCritter" && this.actor.system.crouchingCritterPrimed ? "PRIMED — next successful attack" : this.actor.system.predatorAbilityActive ? "ACTIVE" : predatorState ? "INACTIVE" : "NOT RESOLVED";
         context.attackStyleLabel = ({melee:"Melee Weapon",largeMelee:"Large / Two-Handed Melee",natural:"Natural / Bare Paws",polearm:"Polearm",ranged:"Ranged",mountedRanged:"Mounted Ranged",swarmStrike:"Swarm Strike (Ranged)"})[this.actor.system.attackStyle] ?? "Melee Weapon";
@@ -1818,6 +1824,12 @@ Hooks.once("init", () => {
         context.evenTradeReady = !context.evenTradeState;
         context.evenTradeArmed = context.evenTradeState === "armed";
         context.evenTradeOwed = context.evenTradeState === "owed";
+        context.stoneTouchedAvailable = predatorAbility === "stoneTouched" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive && this.actor.system.stoneTouchedCombat !== game.combat?.id;
+        context.closeGapAvailable = predatorAbility === "closeTheGap" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
+        context.cowboyAvailable = predatorAbility === "rideEmCowboy" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
+        context.cowboyMounted = Boolean(game.combat?.started && this.actor.system.cowboyCombat === game.combat.id && this.actor.system.cowboyTarget);
+        context.randomPredatorLabel = this.actor.system.predatorAbility === "unpredictableCritter" && predatorAbility ? PREDATOR_ABILITIES[predatorAbility]?.label : "";
+        context.randomPredatorRules = context.randomPredatorLabel ? PREDATOR_ABILITIES[predatorAbility]?.rules : "";
         context.isPriest = this.actor.system.path === "priest";
         context.isCorrupted = this.actor.system.path === "corrupted";
         context.corruptedPowerOptions = Object.entries(CORRUPTED_POWERS).map(([key,data]) => ({key,label:data.label,selected:this.actor.system.corruptedPower === key}));
@@ -1898,6 +1910,7 @@ Hooks.once("init", () => {
       root.querySelectorAll("[data-frog-tosser-action]").forEach(button => button.addEventListener("click", event => this._onFrogTosserAction(event)));
       root.querySelectorAll("[data-frog-config]").forEach(field => field.addEventListener("change", event => this._onFrogConfigChange(event)));
       root.querySelectorAll("[data-inclination-action]").forEach(button => button.addEventListener("click", event => this._onInclinationAction(event)));
+      root.querySelectorAll("[data-predator-action]").forEach(button => button.addEventListener("click", event => this._onPredatorAbilityAction(event)));
       root.querySelectorAll("[data-scarred-config]").forEach(field => field.addEventListener("change", event => this._onScarredConfigChange(event)));
       root.querySelectorAll("input[name], textarea[name], select[name]").forEach(field => {
         if (!field.dataset.autofill && !field.dataset.referenceSelect && !field.dataset.frogConfig && !field.dataset.scarredConfig && !field.dataset.npcAttackField) field.addEventListener("change", event => this._onFieldChange(event));
@@ -1974,6 +1987,49 @@ Hooks.once("init", () => {
         return -1;
       }
       return 0;
+    }
+
+    async _onPredatorAbilityAction(event) {
+      event.preventDefault();
+      if (this.actor.type !== "adventurer" || (!game.user.isGM && !this.actor.isOwner)) return;
+      const action = event.currentTarget.dataset.predatorAction;
+      const s = this.actor.system;
+      const combat = game.combat;
+      const ability = mossEffectivePredatorAbility(this.actor);
+      if (!combat?.started) return ui.notifications.warn("Start a combat encounter first.");
+      if (action === "cowboy-off" && s.cowboyCombat === combat.id && s.cowboyTarget) {
+        await this.actor.update({"system.cowboyTarget":"","system.cowboyCombat":""});
+        return this._onRoll({preventDefault(){},currentTarget:{dataset:{roll:"armor"}}});
+      }
+      if (action === "cowboy-dismount" && s.cowboyCombat === combat.id && s.cowboyTarget) {
+        await this.actor.update({"system.cowboyTarget":"","system.cowboyCombat":""});
+        return this.render(false);
+      }
+      if (!s.predatorAbilityActive || action !== ability) return ui.notifications.warn("This Predator Ability is not available this round.");
+      if (action === "stoneTouched") {
+        if (s.stoneTouchedCombat === combat.id) return ui.notifications.warn("Stone Touched has already been used this combat.");
+        const stones = this.actor.items.filter(i => i.type === "whisperStone" && !i.system.drained && !i.system.manualPending && Boolean(WHISPER_STONES[i.system.preset]));
+        if (!stones.length) return ui.notifications.warn("No usable Whisper Stones are carried.");
+        const targets = Array.from(game.user?.targets ?? []);
+        if (targets.length > 1 || (targets.length === 1 && targets[0].actor?.type !== "adventurer")) return ui.notifications.warn("Clear targets or target one allied Adventurer before Stone Touched.");
+        const roll = await (new Roll("1d"+stones.length)).evaluate();
+        const item = stones[Number(roll.total)-1];
+        // Mark the activation before applying its effect so it cannot be rolled repeatedly.
+        await this.actor.update({"system.stoneTouchedCombat":combat.id});
+        await this._onItemUse({preventDefault(){},stopPropagation(){},currentTarget:{dataset:{itemUse:item.id}}},{preserveCharge:true});
+        return this.render(false);
+      }
+      if (action === "closeTheGap" || action === "rideEmCowboy") {
+        const target = mossSingleAttackTarget(this.actor);
+        if (!target) return ui.notifications.warn("Target exactly one NPC.");
+        const cowboy = action === "rideEmCowboy";
+        if (cowboy && s.cowboyCombat === combat.id && s.cowboyTarget) return ui.notifications.warn("Dismount before mounting another enemy.");
+        const ok = await foundry.applications.api.DialogV2.confirm({window:{title:cowboy?"Ride ’em, Cowboy":"Close the Gap"},content:cowboy?"<p>Confirm the target is larger than you and Near.</p>":"<p>Confirm the target is Far and you are closing the distance. Move your token as appropriate.</p>",yes:{label:"Confirm"},no:{label:"Cancel"},rejectClose:false});
+        if (!ok) return;
+        await this.actor.update(cowboy ? {"system.cowboyTarget":mossTokenUuidFromTarget(target),"system.cowboyCombat":combat.id} : {"system.closeGapTarget":mossTokenUuidFromTarget(target),"system.closeGapRound":combat.id+":"+combat.round});
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard(cowboy?"Ride ’em, Cowboy":"Close the Gap",`<p>${foundry.utils.escapeHTML(target.name)}: ${cowboy?"mounted; target rolls as grappled (RR applies situational modifiers). Your attacks against it gain a Boon.":"free movement from Far; first attack against this target gains two Boons."}</p>`)});
+        return this.render(false);
+      }
     }
 
     async _onInclinationAction(event) {
@@ -2165,6 +2221,7 @@ Hooks.once("init", () => {
         }
       }
       const selectionUpdates = {[path]: value};
+      if (path === "system.predatorAbility") { selectionUpdates["system.closeGapTarget"]=""; selectionUpdates["system.cowboyTarget"]=""; }
       if (inclinationPaths.includes(path) && value === "mossPack" && Number(this.actor.system.karma ?? 0) < 6) selectionUpdates["system.karma"] = 6;
       if (inclinationPaths.includes(path) && value === "mossTouched" && Number(this.actor.system.heroDice ?? 0) < 2) selectionUpdates["system.heroDice"] = 2;
       await this.actor.update(selectionUpdates);
@@ -2387,7 +2444,7 @@ Hooks.once("init", () => {
       const s = this.actor.system;
       let boons = 0;
       const notes = ["Tandem Troubles: +1 Bane against cleaving/area attacks"];
-      if (s.predatorAbility === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) {
+      if (mossEffectivePredatorAbility(this.actor) === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) {
         boons += 1;
         notes.push("Defiant: +1 Boon");
       }
@@ -3156,7 +3213,7 @@ Hooks.once("init", () => {
       const s = this.actor.system;
       let boons = 0;
       const notes = [];
-      if (s.predatorAbility === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) { boons += 1; notes.push("Defiant: +1 Boon"); }
+      if (mossEffectivePredatorAbility(this.actor) === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) { boons += 1; notes.push("Defiant: +1 Boon"); }
       if (s.whisperEffects?.lucky) { boons += 1; notes.push("Whisper Stone of the Lucky: +1 Boon"); }
       if (s.path === "frogTosser" && s.frogWayChoice === "boon" && s.frogWayBoon === "armor") { boons += 1; notes.push("The Way of the Frog: chosen Armor Save Boon"); }
       if (s.path === "shieldBearer" && s.shieldIntact !== false) { boons += 1; notes.push("Extra Defense: shield grants +1 Boon"); }
@@ -3240,7 +3297,7 @@ Hooks.once("init", () => {
       if (kind === "armor") {
         let boons = 0;
         const notes = [];
-        if (this.actor.type === "adventurer" && s.predatorAbility === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) {
+        if (this.actor.type === "adventurer" && mossEffectivePredatorAbility(this.actor) === "defiant" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1) {
           boons += 1;
           notes.push("Defiant: +1 Boon");
         }
@@ -3363,6 +3420,13 @@ Hooks.once("init", () => {
       if (this.actor.type === "adventurer") {
         const trade = await this._evenTradeModifier(notes);
         if (trade > 0) boons += trade; else banes -= trade;
+        const combat = game.combat;
+        const ability = mossEffectivePredatorAbility(this.actor);
+        if (combat?.started && ability === "closeTheGap" && s.closeGapTarget === damageTargetTokenUuid && s.closeGapRound === combat.id+":"+combat.round) {
+          await this.actor.update({"system.closeGapTarget":"","system.closeGapRound":""});
+          if (s.predatorAbilityActive) { boons += 2; notes.push("Close the Gap: +2 Boons to first attack"); }
+        }
+        if (combat?.started && ability === "rideEmCowboy" && s.cowboyCombat === combat.id && s.cowboyTarget === damageTargetTokenUuid && s.predatorAbilityActive) { boons += 1; notes.push("Ride ’em, Cowboy: +1 Boon against mounted enemy"); }
       }
       // Shield Bearer melee attacks are immune to Banes.
       if (this.actor.type === "adventurer" && s.path === "shieldBearer" && isMelee && banes) {
@@ -3408,12 +3472,12 @@ Hooks.once("init", () => {
       const targetedHollowTongue = this.actor.type === "adventurer" && mossIsHollow(damageTargetToken.actor);
       const hollowTongueKillerHit = this.actor.type === "adventurer" && incs.includes("hollowTongueKiller") && targetedHollowTongue && kept === 6 && success;
       if (hollowTongueKillerHit) notes.push("Hollow Killer: rolled 6 against a Hollow, 2 base Strikes");
-      const crouchingPrimed = this.actor.type === "adventurer" && s.predatorAbility === "crouchingCritter" && s.crouchingCritterPrimed;
+      const crouchingPrimed = this.actor.type === "adventurer" && mossEffectivePredatorAbility(this.actor) === "crouchingCritter" && s.crouchingCritterPrimed;
       const bloodlustPrimed = this.actor.type === "adventurer" && s.path === "barbarian" && Boolean(s.barbarianBloodlustPrimed);
       if (bloodlustPrimed) notes.push("Bloodlust: next eligible hit is a guaranteed crit");
       const isCrit = success && !critDisabled && (crouchingPrimed || bloodlustPrimed || kept >= critThreshold);
       let strikes = success ? (hollowTongueKillerHit ? 2 : 1) : 0;
-      if (this.actor.type === "adventurer" && success && s.predatorAbility === "berserker" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1 && !isSwarmStrike) {
+      if (this.actor.type === "adventurer" && success && mossEffectivePredatorAbility(this.actor) === "berserker" && s.predatorAbilityActive && Number(s.strikes?.value ?? 0) === 1 && !isSwarmStrike) {
         strikes = 2;
         notes.push("Berserker: 2 base Strikes");
       }
@@ -3697,6 +3761,10 @@ Hooks.once("init", () => {
           "system.karmaAvailable": true,
           "system.predatorAbilityActive": false,
           "system.evenTradeState": "",
+          "system.closeGapTarget": "",
+          "system.closeGapRound": "",
+          "system.cowboyTarget": "",
+          "system.cowboyCombat": "",
           "system.crouchingCritterPrimed": false,
           "system.combatMedicRapidBandageRound": "",
           "system.combatMedicSurpriseUsedEnemies": [],
@@ -3770,7 +3838,7 @@ Hooks.once("init", () => {
     }
 
     _activeHollowThreats() {
-      const actors = game.combat?.combatants?.map(c => c.actor).filter(Boolean) ?? [];
+      const actors = game.combat?.started ? game.combat.combatants?.map(c => c.actor).filter(Boolean) ?? [] : [];
       const enemies = actors.filter(a => a.type === "enemy");
       return {hollowEyes: enemies.some(a => Boolean(a.system.isHollowEyes)), hollowTongue: enemies.some(a => Boolean(a.system.isHollowTongue))};
     }
@@ -3876,7 +3944,16 @@ Hooks.once("init", () => {
           "system.predatorAbilityActive": access.predator,
           "system.scholarTacticianPrimed": false
         };
-        if (state === "loss" && sourceActor.system.predatorAbility === "crouchingCritter") baseUpdate["system.crouchingCritterPrimed"] = true;
+        let effective = mossEffectivePredatorAbility(sourceActor);
+        if (sourceActor.system.predatorAbility === "unpredictableCritter" && sourceActor.system.randomPredatorCombat !== combat.id) {
+          const keys = Object.keys(PREDATOR_ABILITIES).filter(k => k && k !== "unpredictableCritter");
+          const randomRoll = await (new Roll("1d18")).evaluate();
+          effective = keys[Number(randomRoll.total)-1];
+          baseUpdate["system.randomPredatorAbility"] = effective;
+          baseUpdate["system.randomPredatorCombat"] = combat.id;
+          await randomRoll.toMessage({speaker:ChatMessage.getSpeaker({actor:sourceActor}),flavor:mossCard("Unpredictable Critter",`<p>${foundry.utils.escapeHTML(sourceActor.name)} gains <strong>${PREDATOR_ABILITIES[effective].label}</strong> for this encounter.</p>`)});
+        }
+        baseUpdate["system.crouchingCritterPrimed"] = state === "loss" && effective === "crouchingCritter";
 
         // Keep both the combat token's synthetic Actor and its world/base Actor in
         // sync. Only award Karma once per Adventurer: each target receives the
@@ -4317,21 +4394,21 @@ Hooks.once("init", () => {
       };
     }
 
-    async _onItemUse(event) {
+    async _onItemUse(event, {preserveCharge=false} = {}) {
       event.preventDefault(); event.stopPropagation();
       const id=event.currentTarget.dataset.itemUse;
       const item=this.actor.items.get(id);
       if (!item) return;
       if (item.type === "whisperStone") {
         if (item.system.drained) return ui.notifications.warn(`${item.name} is already drained.`);
-        if (this.actor.system.path === "priest" && !item.system.identified) {
+        if (!preserveCharge && this.actor.system.path === "priest" && !item.system.identified) {
           const chosen = await this._priestChooseRandomWhisperEffect(item.system.preset);
           if (chosen && chosen !== item.system.preset) {
             const data = WHISPER_STONES[chosen] ?? WHISPER_STONES[""];
             await item.update({"system.preset":chosen,"system.description":data.description ?? "","system.table":Number(data.table ?? 0),"system.row":Number(data.row ?? 0),"name":data.label});
           }
         }
-        const isScholar = this.actor.system.path === "scholar";
+        const isScholar = this.actor.system.path === "scholar" && !preserveCharge;
         if (isScholar && item.system.manualPending) return ui.notifications.warn(`${item.name} is waiting for the I Read the Manual roll in chat.`);
         const recipient = this._whisperStoneRecipient(item.system.preset);
         if (!recipient) return;
@@ -4342,8 +4419,8 @@ Hooks.once("init", () => {
         const recipientText = TARGETABLE_BENEFICIAL_WHISPER_STONES.has(item.system.preset)
           ? `<p><strong>Recipient:</strong> ${foundry.utils.escapeHTML(recipient.name)}</p>`
           : "";
-        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:`<div class="moss-chat"><h3>${this.actor.name} uses ${item.name}</h3>${recipientText}<p>${item.system.description || "The stone's power is revealed."}</p>${automationText ? `<p><strong>Automated:</strong> ${automationText}</p>` : ""}${manualHtml}</div>`});
-        await item.update(isScholar ? {"system.manualPending":true} : {"system.drained":true});
+        await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:`<div class="moss-chat"><h3>${this.actor.name} uses ${item.name}</h3>${recipientText}<p>${item.system.description || "The stone's power is revealed."}</p>${automationText ? `<p><strong>Automated:</strong> ${automationText}</p>` : ""}${preserveCharge?"<p><strong>Stone Touched:</strong> charge preserved.</p>":""}${manualHtml}</div>`});
+        if (!preserveCharge) await item.update(isScholar ? {"system.manualPending":true} : {"system.drained":true});
         await mossRevealWhisperStone(item);
         this.render(false);
         return;
