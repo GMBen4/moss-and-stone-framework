@@ -231,7 +231,10 @@
         </label>
         {{#if randomPredatorLabel}}<p class="status-note"><strong>Current random ability: {{randomPredatorLabel}}</strong> — {{randomPredatorRules}}</p>{{/if}}
         <div class="path-action-grid">
-          {{#if stoneTouchedAvailable}}<button type="button" data-predator-action="stoneTouched">Stone Touched — Random Stone</button>{{/if}}
+          {{#if hasStoneTouched}}
+          <button type="button" data-predator-action="stoneTouched" {{#unless stoneTouchedAvailable}}disabled{{/unless}}>Stone Touched — Random Stone</button>
+          <p class="rules-note">{{stoneTouchedStatus}} Usable stones: {{stoneTouchedCount}}.</p>
+          {{/if}}
           {{#if closeGapAvailable}}<button type="button" data-predator-action="closeTheGap">Close the Gap — Target Far Enemy</button>{{/if}}
           {{#if cowboyAvailable}}<button type="button" data-predator-action="rideEmCowboy">Ride ’em, Cowboy — Mount Target</button>{{/if}}
           {{#if cowboyMounted}}<button type="button" data-predator-action="cowboy-off">Thrown Off — Armor Save</button><button type="button" data-predator-action="cowboy-dismount">Dismount</button>{{/if}}
