@@ -2,7 +2,7 @@
   "id": "moss-and-stone-framework",
   "title": "Moss & Stone",
   "description": "GMBen Framework implementation of Moss & Stone, updated for the official tabletop rules v0.24.",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "compatibility": {
     "minimum": "14",
     "verified": "14.369"
@@ -35,6 +35,6 @@
     }
   },
   "url": "https://github.com/GMBen4/moss-and-stone-framework",
-  "manifest": "https://raw.githubusercontent.com/GMBen4/moss-and-stone-framework/v0.2.6-species-paths/system.json",
-  "download": "https://github.com/GMBen4/moss-and-stone-framework/archive/refs/heads/v0.2.6-species-paths.zip"
+  "manifest": "https://raw.githubusercontent.com/GMBen4/moss-and-stone-framework/v0.2.7-inclinations-predator/system.json",
+  "download": "https://github.com/GMBen4/moss-and-stone-framework/archive/refs/heads/v0.2.7-inclinations-predator.zip"
 }
