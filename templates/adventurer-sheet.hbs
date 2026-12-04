@@ -525,7 +525,7 @@
       <section class="inventory-block">
         <div class="inventory-heading"><h3>Sammiches</h3><span class="rules-note">Eating a second Sammich replaces the first effect for the day.</span></div>
         {{#if system.activeSammichName}}
-          <div class="active-sammich"><strong>Current: {{system.activeSammichName}}</strong><p>{{system.activeSammichEffect}}</p><div class="inventory-actions">{{#if hasSammichGyroAction}}<button type="button" data-sammich-action="gyro">Convert 3 Karma → 1 Hero Die</button>{{/if}}{{#if hasSammichHabeneroAction}}<button type="button" data-sammich-action="habenero">Extra Attack Risk Roll</button>{{/if}}<button type="button" data-clear-sammich>Clear at New Day</button></div></div>
+          <div class="active-sammich"><strong>Current: {{system.activeSammichName}}</strong><p>{{system.activeSammichEffect}}</p><div class="inventory-actions">{{#if hasSammichGyroAction}}<button type="button" data-sammich-action="gyro">Convert 3 Karma → 1 Hero Die</button>{{/if}}{{#if hasSammichHabeneroAction}}<button type="button" data-sammich-action="habenero">Extra Attack Risk Roll</button>{{/if}}{{#if hasPepperPanini}}<button type="button" data-sammich-action="pepper-panini">Pepper Panini — Bite</button>{{/if}}<button type="button" data-clear-sammich>Clear at New Day</button></div></div>
         {{else}}<div class="active-sammich muted"><strong>No active Sammich effect.</strong></div>{{/if}}
         {{#each sammichItems}}
           <article class="inventory-item">
