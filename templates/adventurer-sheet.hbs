@@ -151,6 +151,7 @@
 
       <section class="choice-block">
         <h3>Inclinations</h3>
+        {{#if retiredInclinationNotice}}<div class="status-note">An obsolete Inclination was retired during the v0.24 update. Choose a replacement. Your previous choice is archived on the Actor.</div>{{/if}}
           <div class="two-col">
             <label>Inclination 1
               <select name="system.inclination1" data-reference-select="inclination1">
