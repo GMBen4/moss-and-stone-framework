@@ -72,6 +72,18 @@ function mossEffectivePredatorAbility(actor) {
   return game.combat?.started && s.randomPredatorCombat === game.combat.id ? s.randomPredatorAbility || "" : "";
 }
 
+function mossStoneTouchedStatus(actor, combat = game.combat) {
+  const stones = Array.from(actor?.items ?? []).filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && i.system?.preset && Boolean(WHISPER_STONES[i.system.preset]));
+  const selected = actor?.system?.predatorAbility === "stoneTouched" || mossEffectivePredatorAbility(actor) === "stoneTouched";
+  if (!selected) return {selected:false, available:false, reason:"", count:stones.length};
+  let reason = "";
+  if (!combat?.started) reason = "Start Combat in the Combat Tracker (not just Resolve Predator Round).";
+  else if (actor.system.stoneTouchedCombat === combat.id) reason = "Already used this encounter. Available again in a new combat.";
+  else if (!actor.system.predatorAbilityActive) reason = "Requires Predator Ability access this round.";
+  else if (!stones.length) reason = "No usable charged Whisper Stones in your inventory.";
+  return {selected:true,available:!reason,reason:reason || "Ready — randomly activate one carried stone without draining it.",count:stones.length};
+}
+
 function mossPredatorPathAccess(path, state, hollowEyes, hollowTongue, scarred) {
   const hollow = Boolean(hollowEyes || hollowTongue);
   return {
@@ -1843,7 +1855,11 @@ Hooks.once("init", () => {
         context.evenTradeReady = !context.evenTradeState;
         context.evenTradeArmed = context.evenTradeState === "armed";
         context.evenTradeOwed = context.evenTradeState === "owed";
-        context.stoneTouchedAvailable = predatorAbility === "stoneTouched" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive && this.actor.system.stoneTouchedCombat !== game.combat?.id;
+        const stoneStatus = mossStoneTouchedStatus(this.actor);
+        context.hasStoneTouched = stoneStatus.selected;
+        context.stoneTouchedAvailable = stoneStatus.available;
+        context.stoneTouchedStatus = stoneStatus.reason;
+        context.stoneTouchedCount = stoneStatus.count;
         context.closeGapAvailable = predatorAbility === "closeTheGap" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
         context.cowboyAvailable = predatorAbility === "rideEmCowboy" && Boolean(game.combat?.started) && this.actor.system.predatorAbilityActive;
         context.cowboyMounted = Boolean(game.combat?.started && this.actor.system.cowboyCombat === game.combat.id && this.actor.system.cowboyTarget);
@@ -2011,6 +2027,7 @@ Hooks.once("init", () => {
     async _onPredatorAbilityAction(event) {
       event.preventDefault();
       if (this.actor.type !== "adventurer" || (!game.user.isGM && !this.actor.isOwner)) return;
+      this._preserveScrollForNextRender();
       const action = event.currentTarget.dataset.predatorAction;
       const s = this.actor.system;
       const combat = game.combat;
@@ -2026,9 +2043,9 @@ Hooks.once("init", () => {
       }
       if (!s.predatorAbilityActive || action !== ability) return ui.notifications.warn("This Predator Ability is not available this round.");
       if (action === "stoneTouched") {
-        if (s.stoneTouchedCombat === combat.id) return ui.notifications.warn("Stone Touched has already been used this combat.");
-        const stones = this.actor.items.filter(i => i.type === "whisperStone" && !i.system.drained && !i.system.manualPending && Boolean(WHISPER_STONES[i.system.preset]));
-        if (!stones.length) return ui.notifications.warn("No usable Whisper Stones are carried.");
+        const status = mossStoneTouchedStatus(this.actor,combat);
+        if (!status.available) return ui.notifications.warn(status.reason);
+        const stones = this.actor.items.filter(i => i.type === "whisperStone" && !i.system?.drained && !i.system?.manualPending && i.system?.preset && Boolean(WHISPER_STONES[i.system.preset]));
         const targets = Array.from(game.user?.targets ?? []);
         if (targets.length > 1 || (targets.length === 1 && targets[0].actor?.type !== "adventurer")) return ui.notifications.warn("Clear targets or target one allied Adventurer before Stone Touched.");
         const gm = Array.from(game.users ?? []).find(u=>u.active && u.isGM);
@@ -3905,7 +3922,7 @@ Hooks.once("init", () => {
 
     async _resolvePredatorRound() {
       const combat = game.combat;
-      if (!combat) return ui.notifications.warn("Start a Combat Encounter first. Predator Round uses the Adventurers and Enemies currently in combat.");
+      if (!combat?.started) return ui.notifications.warn("Start Combat in the Combat Tracker first. Predator Rolls require a started encounter.");
 
       const combatants = Array.from(combat.combatants ?? []);
       const adventurerCombatants = combatants.filter(c => c.actor?.type === "adventurer");
@@ -4872,6 +4889,22 @@ async function installStarterItems() {
 
 // v1.2.0 — keep Foundry's native Combat Encounter, but drive it with Predator side phases.
 Hooks.on("renderCombatTracker", mossRenderSideCombatTracker);
+
+// Refresh already-open Adventurer sheets when combat availability changes.
+function mossRefreshPredatorSheets() {
+  const actors = new Set([...(game.actors ?? []), ...Array.from(canvas?.scene?.tokens ?? []).map(t=>t.actor)]);
+  for (const actor of actors) {
+    if (actor?.type !== "adventurer" || !actor.sheet?.rendered) continue;
+    actor.sheet._preserveScrollForNextRender?.();
+    actor.sheet.render(false);
+  }
+}
+Hooks.on("combatStart", mossRefreshPredatorSheets);
+Hooks.on("combatEnd", mossRefreshPredatorSheets);
+Hooks.on("deleteCombat", mossRefreshPredatorSheets);
+Hooks.on("updateCombat", (combat,changed) => {
+  if (Object.prototype.hasOwnProperty.call(changed ?? {},"round")) mossRefreshPredatorSheets();
+});
 
 Hooks.on("combatStart", async combat => {
   if (!game.user?.isGM) return;
