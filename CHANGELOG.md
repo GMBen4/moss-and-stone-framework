@@ -2,6 +2,8 @@
 
 ## v0.2.7 — Official Moss & Stone v0.24: Inclinations & Predator Abilities (test candidate)
 
+- Pass 3 retest fix: Stone Touched remains visible with its availability reason and usable stone count. Refresh open sheets on combat start/end and round changes. Resolve Predator Round requires a started encounter, preventing misleading pre-start access flags.
+
 - Aligned all 36 Inclinations and 18 fixed Predator Ability references, plus Unpredictable Critter.
 - Replaced Sharp Instincts and Feisty with Salescritter and Call of the Wild. Archive removed choices and leave the player a replacement slot. Removed the automatic Feisty attack; retained Swarm Master Bug-Fu.
 - Updated Familiar Scents, Sneak Attack, Hollow Killer, Biter and Even Trade. Added contextual action buttons, group selection, and scene-limited Even Trade bookkeeping for core rolls. Manual actions use explicit trade recording; an ignored Shield Bearer melee Bane does not discharge the debt.
