@@ -228,7 +228,15 @@
           </select>
           <textarea class="reference-text compact-reference" readonly>{{predatorAbilityRules}}</textarea>
         </label>
-        <p class="rules-note">Predator Abilities normally function only when your party wins the Predator Roll, unless the ability says otherwise.</p>
+        {{#if randomPredatorLabel}}<p class="status-note"><strong>Current random ability: {{randomPredatorLabel}}</strong> — {{randomPredatorRules}}</p>{{/if}}
+        <div class="path-action-grid">
+          {{#if stoneTouchedAvailable}}<button type="button" data-predator-action="stoneTouched">Stone Touched — Random Stone</button>{{/if}}
+          {{#if closeGapAvailable}}<button type="button" data-predator-action="closeTheGap">Close the Gap — Target Far Enemy</button>{{/if}}
+          {{#if cowboyAvailable}}<button type="button" data-predator-action="rideEmCowboy">Ride ’em, Cowboy — Mount Target</button>{{/if}}
+          {{#if cowboyMounted}}<button type="button" data-predator-action="cowboy-off">Thrown Off — Armor Save</button><button type="button" data-predator-action="cowboy-dismount">Dismount</button>{{/if}}
+        </div>
+        {{#if cowboyMounted}}<p class="status-note">Mounted on enemy. RR applies grappled modifiers and adjudicates dismounting.</p>{{/if}}
+        <p class="rules-note">Predator Abilities normally function only when your party wins the Predator Roll, unless the ability or Path says otherwise. Narrative abilities require RR confirmation.</p>
       </section>
 
       <section class="choice-block flaw-block">
