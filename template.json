@@ -139,7 +139,10 @@
       "randomPredatorCombat": "",
       "crouchingCritterCombat": "",
       "stoneTouchedItem": "",
-      "stoneTouchedApplied": ""
+      "stoneTouchedApplied": "",
+      "sammichExtraHeroDice": 0,
+      "sammichHeroDiceOwed": 0,
+      "sammichHabeneroTurn": ""
     },
     "enemy": {
       "templates": [
