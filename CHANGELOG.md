@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.7 — Official Moss & Stone v0.24: Inclinations & Predator Abilities (test candidate)
+
+- Aligned all 36 Inclinations and 18 fixed Predator Ability references, plus Unpredictable Critter.
+- Replaced Sharp Instincts and Feisty with Salescritter and Call of the Wild. Archive removed choices and leave the player a replacement slot. Removed the automatic Feisty attack; retained Swarm Master Bug-Fu.
+- Updated Familiar Scents, Sneak Attack, Hollow Killer, Biter and Even Trade. Added contextual action buttons, group selection, and scene-limited Even Trade bookkeeping for core rolls. Manual actions use explicit trade recording; an ignored Shield Bearer melee Bane does not discharge the debt.
+- Green's Favored adds a Boon to the Poison Save, which the v0.24 text describes as a Miraculous Save; Poison still prohibits Hero Dice. Poison Resistance remains subject to Karma restrictions.
+- Heightened Senses becomes Stone Touched; once per combat a random charged carried Whisper Stone uses the existing activation/targeting flow without draining it or requiring the Scholar preservation roll. Shared Healing/Protection effects can be relayed to the GM.
+- Close the Gap requires Far range; tracks the selected enemy and first attack bonus. Ride 'em, Cowboy tracks a mounted enemy, attack Boon and thrown-off Armor Save; RR adjudicates range, size, movement and grappled effects.
+- Unpredictable Critter rolls a fixed ability per encounter. Fixed Crouching Critter's manual crit-confirmation Boon and initial/recovered hits. Resolved named/basic NPC Damaged Equipment 5+ crit and confirmation threshold mismatch.
+- Preserved existing Path exceptions and side-based combat. Tactician does not override Scarred or Hollow Tongue prohibitions. Other situational abilities remain reference-driven rather than requiring automated movement/positioning.
+- Questions for RR/Skrat: whether Green's Favored applies to Poison as read here; whether a discharged stone qualifies for Stone Touched (currently only usable charged stones); whether Even Trade's debt is discharged by an ignored Bane; interactions of guaranteed crits with Unmovable/no-crit effects; mixed encounters and pending Pass 2 questions. No final rules-compliance signoff yet.
+
 ## v0.2.6 — Official Moss & Stone v0.24: Species & Adventurer Paths (test candidate)
 
 - Reviewed all eight Species and twelve Paths. Mouse gains Silver Tongue; Mole gains Art of the Sniff and loses the obsolete claw attack Boon.
