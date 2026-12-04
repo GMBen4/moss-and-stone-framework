@@ -510,11 +510,13 @@
 
       <section class="inventory-block">
         <div class="inventory-heading"><h3>Corrupted Whisper Stones</h3><span class="rules-note">Rare GM-selected stones. They are not depleted by use.</span></div>
+        {{#if system.corruptedStoneHollowed}}<p class="danger-status">HOLLOW EYES — RR takes control.</p>{{/if}}
+        {{#if system.corruptionPermanentLoss}}<p>Permanent Strikes lost to corruption: {{system.corruptionPermanentLoss}}. Additional Flaws: {{system.corruptedFlawCount}}.</p><label>Acquired Flaws<textarea name="system.corruptedAcquiredFlaws">{{system.corruptedAcquiredFlaws}}</textarea></label>{{/if}}
         {{#each corruptedWhisperStoneItems}}
           <article class="inventory-item">
             <div class="inventory-main"><strong>{{name}}</strong><p>{{description}}</p></div>
             <div class="inventory-actions">
-              <button type="button" data-item-use="{{id}}">Post / Use</button>
+              <button type="button" data-item-use="{{id}}">Cast</button>
               <button type="button" data-item-edit="{{id}}">Edit</button>
               <button type="button" data-item-delete="{{id}}">Delete</button>
             </div>
