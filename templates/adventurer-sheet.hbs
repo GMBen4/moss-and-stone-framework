@@ -235,8 +235,14 @@
           <button type="button" data-predator-action="stoneTouched" {{#unless stoneTouchedAvailable}}disabled{{/unless}}>Stone Touched — Random Stone</button>
           <p class="rules-note">{{stoneTouchedStatus}} Usable stones: {{stoneTouchedCount}}.</p>
           {{/if}}
-          {{#if closeGapAvailable}}<button type="button" data-predator-action="closeTheGap">Close the Gap — Target Far Enemy</button>{{/if}}
-          {{#if cowboyAvailable}}<button type="button" data-predator-action="rideEmCowboy">Ride ’em, Cowboy — Mount Target</button>{{/if}}
+          {{#if hasCloseGap}}
+          <button type="button" data-predator-action="closeTheGap" {{#unless closeGapAvailable}}disabled{{/unless}}>Close the Gap — Target Far Enemy</button>
+          <p class="rules-note">{{closeGapStatus}}</p>
+          {{/if}}
+          {{#if hasCowboy}}
+          <button type="button" data-predator-action="rideEmCowboy" {{#unless cowboyAvailable}}disabled{{/unless}}>Ride ’em, Cowboy — Mount Target</button>
+          <p class="rules-note">{{cowboyStatus}}</p>
+          {{/if}}
           {{#if cowboyMounted}}<button type="button" data-predator-action="cowboy-off">Thrown Off — Armor Save</button><button type="button" data-predator-action="cowboy-dismount">Dismount</button>{{/if}}
         </div>
         {{#if cowboyMounted}}<p class="status-note">Mounted on enemy. RR applies grappled modifiers and adjudicates dismounting.</p>{{/if}}
