@@ -538,7 +538,7 @@ async function mossNpcExplodeAttack(event, message) {
 
 
 async function mossUpdateNpcDefenseCard(message, targetTokenUuid, resolvedHtml) {
-  if (game.user?.isGM) {
+  if (game.user?.isGM || (message.getFlag?.(SYSTEM_ID,"cowboyFall") && message.isOwner)) {
     let flavor = String(message.flavor ?? "");
     flavor = flavor.replace(/<div class="moss-npc-defense"[\s\S]*?<\/div>/, String(resolvedHtml ?? ""));
     await message.update({flavor});
@@ -601,6 +601,7 @@ async function mossNpcArmorHeroReroll(event, message) {
     const kept = Math.max(...results);
     const blocked = kept !== 1 && kept >= armorTarget;
     const notes = [];
+    const armorContext = message.getFlag?.(SYSTEM_ID,"cowboyFall") ? "Thrown-off Armor Save." : `${foundry.utils.escapeHTML(npcName)} already cleared To Hit.`;
 
     if (blocked) {
       if (kept === 6 && actor.system?.path === "shieldBearer" && actor.system?.shieldIntact !== false && attackerTokenUuid && await mossConfirmShieldRetaliation()) {
@@ -609,17 +610,24 @@ async function mossNpcArmorHeroReroll(event, message) {
       }
       const noteText = notes.length ? `<p><small>${notes.join(" • ")}</small></p>` : "";
       const poolText = results.length > 1 ? `${results.join(", ")} → kept ${kept}` : `${kept}`;
-      const resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(actor.name)} — Hero Die:</strong> ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${foundry.utils.escapeHTML(npcName)} already cleared To Hit.</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${noteText}</div>`;
+      const resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(actor.name)} — Hero Die:</strong> ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${armorContext}</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${noteText}</div>`;
       await mossUpdateNpcDefenseCard(message, targetTokenUuid, resolved);
       return;
     }
 
     const remainingHero = Number(actor.system?.heroDice ?? 0);
     const canHeroAgain = remainingHero > 0 && !mossHeroDiceBlocked(actor);
+    if (message.getFlag?.(SYSTEM_ID,"cowboyFall") && !canHeroAgain) {
+      const applied = await mossRequestStrikeDamage(targetTokenUuid,damage);
+      if (applied) {
+        await mossUpdateNpcDefenseCard(message,targetTokenUuid,`<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(actor.name)} — Hero Die:</strong> ${kept} vs ${armorTarget}+</p><p class="moss-contest-result"><strong>ARMOR FAILED — ${damage} STRIKE</strong></p></div>`);
+        return;
+      }
+    }
     const poolText = results.length > 1 ? `${results.join(", ")} → kept ${kept}` : `${kept}`;
     const naturalOneNote = kept === 1 ? `<p><small><strong>Natural 1:</strong> Karma cannot improve this die.</small></p>` : "";
     const heroAgain = canHeroAgain ? `<button type="button" class="moss-npc-armor-hero-button" data-actor-uuid="${actor.uuid}" data-npc-name="${foundry.utils.escapeHTML(npcName)}" data-npc-result="${npcResult}" data-damage="${damage}" data-armor-target="${armorTarget}" data-target-token-uuid="${targetTokenUuid}" data-attacker-token-uuid="${attackerTokenUuid}">Use Hero Die (${remainingHero})</button>` : "";
-    const pending = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(actor.name)} — Hero Die:</strong> ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${foundry.utils.escapeHTML(npcName)} already cleared To Hit.</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroAgain}</span></div>`;
+    const pending = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(actor.name)} — Hero Die:</strong> ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${armorContext}</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroAgain}</span></div>`;
     await mossUpdateNpcDefenseCard(message, targetTokenUuid, pending);
   } finally { button.disabled = false; }
 }
@@ -914,25 +922,25 @@ const INCLINATIONS = {
 
 const PREDATOR_ABILITIES = {
   "": { label: "— Choose Predator Ability —", rules: "" },
-  unpredictableCritter: { label: "Unpredictable Critter", rules: "Instead of a fixed ability, roll a random Predator Ability at the start of each encounter." },
-  meatEater: { label: "Meat Eater", rules: "When you land the finishing blow with a melee attack, restore 1 Strike. Once per encounter." },
-  durable: { label: "Durable", rules: "+1 temporary Strike. Can only trigger once per combat." },
-  taunt: { label: "Taunt", rules: "Choose an enemy; it must attack you first with its most dangerous available attack that turn. Extra attacks may hit players directly Next to you; if none are Next to you, all attacks focus on you." },
-  stoneTouched: { label: "Stone Touched", rules: "Once per combat, randomly activate a carried Whisper Stone without consuming its charge." },
-  distract: { label: "Distract", rules: "Negate an enemy's confirmed crits for 1 Karma per confirmed crit. Free action, any number of times in the round, but only against one enemy per round." },
-  rideEmCowboy: { label: "Ride 'em, Cowboy", rules: "If a larger enemy is Near, automatically climb onto it. It rolls as though grappled; your attacks against it gain a Boon. If thrown off, make an Armor Save." },
-  predatorPanic: { label: "Predator Panic", rules: "When you lose the Predator Roll, double your movement and gain a Boon to avoiding grapples and ranged attacks." },
-  counterAttack: { label: "Counter-Attack", rules: "Once per round, after a successful Armor Save, make a retaliatory attack." },
-  defiant: { label: "Defiant", rules: "While on your last Strike, add 1 Boon to your Armor Save." },
-  berserker: { label: "Berserker", rules: "While on your last Strike, all successful attacks deal 2 Strikes." },
-  takingYouWithMe: { label: "Taking You With Me", rules: "At 0 Strikes, keep fighting while you keep winning the Predator Roll. If you fail that roll, you die. If combat ends while you remain at 0 Strikes, you die." },
-  rally: { label: "Rally", rules: "Gain a Boon to the next Predator Roll, plus one additional Boon for each ally adjacent to you when the round ends." },
-  analyzer: { label: "Analyzer", rules: "Instead of attacking, assess the enemy. You or one chosen player gains a Boon to crit confirmations. This cannot stack with itself, but can stack with other Inclinations." },
-  letErRip: { label: "Let 'er Rip!", rules: "Release a pungent odor. Enemies only target you if no other target is available that round." },
-  closeTheGap: { label: "Close the Gap", rules: "Close the distance from Far range for free, including through rough terrain. Your first attack against that enemy gains two Boons." },
-  eyeForAnEye: { label: "Eye for an Eye", rules: "Whenever you take damage, the creature that attacked you also takes 1 damage." },
-  brutalPaws: { label: "Brutal Paws", rules: "After hitting an enemy, attack another enemy Next to you. Continue once per enemy while each previous attack hits; a miss ends the chain." },
-  crouchingCritter: { label: "Crouching Critter, Hidden Predator", rules: "After you fail the Predator Roll, your next successful attack is a guaranteed crit and its crit-confirm rolls have a Boon. Once per failed Predator Roll." }
+  unpredictableCritter: { label: "Unpredictable Critter", rules: "You may also choose the Unpredictable Critter option, in which case you will roll a random Predator Ability at the start of each encounter." },
+  meatEater: { label: "Meat Eater", rules: "When landing the finishing blow with a Melee Attack, restore 1 strike. Can only work once per combat scene." },
+  durable: { label: "Durable", rules: "+1 Temporary Strike. Can only be triggered once per combat scene." },
+  taunt: { label: "Taunt", rules: "An enemy of your choice must attack you first with the most dangerous attack they have available that turn. If the enemy has multiple attacks, then those may hit players directly Next to you. If no players are next to you, then all attacks will focus on you." },
+  stoneTouched: { label: "Stone Touched", rules: "If you are carrying any Whisper Stones, a random one will activate. This will not consume the Whisper Stone's charge, and it can only happen once per combat." },
+  distract: { label: "Distract", rules: "You can negate an enemy’s confirmed crits at the cost of 1 Karma for each crit confirmed. This is a free action and can be used whenever and however many times you want in the round, but it only works on one enemy per round." },
+  rideEmCowboy: { label: "Ride 'em, Cowboy", rules: "If the enemy is Near and larger than you, you can automatically climb and mount them and the enemy will roll as though they are grappled. Your attacks on the creature you mounted will have an additional Boon. If you are thrown off, you must perform an Armor Save." },
+  predatorPanic: { label: "Predator Panic", rules: "When you lose the Predator Roll, you become panicked. Your movement speed is doubled and you receive a Boon to avoiding grapples and Ranged Attacks." },
+  counterAttack: { label: "Counter-Attack", rules: "Once per round on a successful Armor Save, you can make an attack in retaliation." },
+  defiant: { label: "Defiant", rules: "When you are on your last strike, add 1 Boon to your Armor Save." },
+  berserker: { label: "Berserker", rules: "When you are on your last strike, all successful attacks now deal 2 strikes." },
+  takingYouWithMe: { label: "Taking You With Me", rules: "If you are brought to 0 strikes, you keep on fighting so long as you keep winning the Predator Roll. If you fail the Predator Roll, you are dead. If you’re still at 0 Strikes when combat ends, you die." },
+  rally: { label: "Rally", rules: "Gain a Boon to the next Predator Roll, and an additional Boon for each ally adjacent to you when the round ends." },
+  analyzer: { label: "Analyzer", rules: "When you use this ability, you can opt to assess the enemy instead of attacking. You or a player of your choice will gain a Boon to their crit confirms. This cannot stack with itself, but will stack with other inclinations." },
+  letErRip: { label: "Let 'er Rip!", rules: "You release a pungent odor. Enemies will only target you if no other target is available for that round." },
+  closeTheGap: { label: "Close the Gap", rules: "You rush to your enemy. If they are in Far range, you may close the distance for free, even if there is rough terrain. When using this ability to close the distance, you will gain two Boons on your first attack against that enemy." },
+  eyeForAnEye: { label: "Eye for an Eye", rules: "Whenever you take damage, the creature attacking you also takes 1 damage." },
+  brutalPaws: { label: "Brutal Paws", rules: "After landing a hit on an enemy, you may attack another enemy that is Next to you. You can keep doing this once per enemy as long as the previous attack hits. Missing an attack will stop the chain." },
+  crouchingCritter: { label: "Crouching Critter, Hidden Predator", rules: "If you fail the Predator Roll, your next successful attack is a guaranteed crit and crit confirms roll with a Boon. Works once per failed Predator Roll." }
 };
 
 
@@ -2051,8 +2059,23 @@ Hooks.once("init", () => {
       const ability = mossEffectivePredatorAbility(this.actor);
       if (!combat?.started) return ui.notifications.warn("Start a combat encounter first.");
       if (action === "cowboy-off" && s.cowboyCombat === combat.id && s.cowboyTarget) {
-        await this.actor.update({"system.cowboyTarget":"","system.cowboyCombat":""});
-        return this._onRoll({preventDefault(){},currentTarget:{dataset:{roll:"armor"}}});
+        const matching = Array.from(combat.combatants ?? []).filter(c=>c.actor?.uuid === this.actor.uuid && c.token?.uuid);
+        const selected = mossAttackTokenDocument(this.actor);
+        const token = matching.find(c=>c.token.uuid === selected?.uuid)?.token ?? (matching.length===1 ? matching[0].token : null);
+        if (!token) return ui.notifications.warn("Select your Adventurer's exact combat token to resolve the fall.");
+        if (!game.user.isGM && !Array.from(game.users ?? []).some(u=>u.active && u.isGM)) return ui.notifications.warn("An active GM is required to resolve fall damage.");
+        if (event.currentTarget.disabled) return;
+        event.currentTarget.disabled = true;
+        try {
+          await this.actor.update({"system.cowboyTarget":"","system.cowboyCombat":""});
+          const message = await ChatMessage.create({
+            speaker:ChatMessage.getSpeaker({actor:this.actor}),
+            flavor:mossCard("Ride ’em, Cowboy — Thrown Off",`<p>${foundry.utils.escapeHTML(this.actor.name)} is thrown off. Armor Save against 1 pending Strike.</p><div class="moss-npc-defense"><p>Resolving Armor Save…</p></div>`),
+            content:"",
+            flags:{[SYSTEM_ID]:{cowboyFall:true}}
+          });
+          return await this._rollNpcAttackArmorResponse({message,npcName:"Fall",attackName:"Thrown Off",npcResult:1,damage:1,targetTokenUuid:token.uuid,attackerTokenUuid:""});
+        } finally { event.currentTarget.disabled = false; }
       }
       if (action === "cowboy-dismount" && s.cowboyCombat === combat.id && s.cowboyTarget) {
         await this.actor.update({"system.cowboyTarget":"","system.cowboyCombat":""});
@@ -3320,15 +3343,25 @@ Hooks.once("init", () => {
       const poolText = results.length > 1 ? `${results.join(", ")} → kept ${kept}` : `${kept}`;
       const noteText = notes.length ? `<p><small>${notes.join(" • ")}</small></p>` : "";
       const protectionText = protectionUsed ? `<p><strong>Whisper Stone of Protection</strong> takes the hit instead.</p>` : "";
+      const fall = Boolean(message.getFlag?.(SYSTEM_ID,"cowboyFall"));
+      const armorContext = fall ? "Thrown-off Armor Save." : "The NPC attack already cleared To Hit.";
       let resolved;
       if (blocked) {
-        resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${protectionText}${noteText}</div>`;
+        resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${armorContext}</p><p class="moss-contest-result"><strong>BLOCKED</strong></p>${protectionText}${noteText}</div>`;
       } else {
         const hero = Number(this.actor.system?.heroDice ?? 0);
         const canHero = hero > 0 && !mossHeroDiceBlocked(this.actor);
+        if (fall && !canHero) {
+          const applied = await mossRequestStrikeDamage(targetTokenUuid,damage);
+          if (applied) {
+            resolved = `<div class="moss-npc-defense resolved"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${poolText} vs ${armorTarget}+</p><p class="moss-contest-result"><strong>ARMOR FAILED — ${damage} STRIKE</strong></p>${noteText}</div>`;
+            await mossUpdateNpcDefenseCard(message,targetTokenUuid,resolved);
+            return {roll,result:kept,blocked:false,damage,pendingHero:false};
+          }
+        }
         const naturalOneNote = kept === 1 ? `<p><small><strong>Natural 1:</strong> Karma cannot improve this die.</small></p>` : "";
         const heroButton = canHero ? `<button type="button" class="moss-npc-armor-hero-button" data-actor-uuid="${this.actor.uuid}" data-npc-name="${foundry.utils.escapeHTML(npcName)}" data-npc-result="${Number(npcResult)}" data-damage="${damage}" data-armor-target="${armorTarget}" data-target-token-uuid="${targetTokenUuid}" data-attacker-token-uuid="${attackerTokenUuid}">Use Hero Die (${hero})</button>` : "";
-        resolved = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. The NPC attack already cleared To Hit.</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}${noteText}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${this.actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroButton}</span></div>`;
+        resolved = `<div class="moss-npc-defense"><p><strong>${foundry.utils.escapeHTML(this.actor.name)} Armor:</strong> ${diceCount}d6 keep ${net < 0 ? "lowest" : "highest"} — ${poolText}</p><p>Armor target <strong>${armorTarget}+</strong>. ${armorContext}</p><p class="moss-contest-result"><strong>ARMOR FAILED</strong></p>${naturalOneNote}${noteText}<span class="moss-chat-actions"><button type="button" class="moss-npc-armor-accept-button" data-actor-uuid="${this.actor.uuid}" data-damage="${damage}" data-target-token-uuid="${targetTokenUuid}">Take Hit (${damage})</button>${heroButton}</span></div>`;
       }
       await mossUpdateNpcDefenseCard(message, targetTokenUuid, resolved);
       return {roll, result:kept, blocked, damage, pendingHero:!blocked};
