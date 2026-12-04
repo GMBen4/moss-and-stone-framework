@@ -1,6 +1,6 @@
 import {registerGMTool} from './gm-tool-launcher.mjs';
 const SYSTEM_ID = "moss-and-stone-framework";
-const SYSTEM_VERSION = "0.2.6";
+const SYSTEM_VERSION = "0.2.7";
 const STARTER_ITEM_LIBRARY_VERSION = "1.6.0";
 
 function mossCard(title, body, tone = "") {
@@ -141,7 +141,7 @@ function mossDecisionHtml(actor, label, result, target) {
   </div>`;
 }
 
-function mossReplaceDecisionFlavor(flavor, actor, label, result, target, statusHtml = "") {
+function mossReplaceDecisionFlavor(flavor, actor, label, result, target, statusHtml = "", attackOutcome = null) {
   let next = String(flavor ?? "");
   next = next.replace(/<span class="moss-kept-value">.*?<\/span>/s, `<span class="moss-kept-value">${Number(result)}</span>`);
   const success = Number(result) !== 1 && Number(result) >= Number(target);
@@ -150,13 +150,24 @@ function mossReplaceDecisionFlavor(flavor, actor, label, result, target, statusH
   next = next.replace(/<p class="moss-result (?:success|failure)">.*?<\/p>/s, `<p class="moss-result ${success ? "success" : "failure"}">${success ? successWord : failureWord}</p>`);
   let decision;
   if (success) {
-    const attackDamage = label === "Attack" ? `<p><strong>Damage:</strong> 1 Strike.</p>${Number(result) === 6 ? mossExplodeHtml(actor, 1, 6) : ""}` : "";
+    const attackDamage = label === "Attack" ? `<p><strong>Damage:</strong> ${attackOutcome?.strikes ?? 1} Strike(s).</p>${attackOutcome?.crit ? mossExplodeHtml(actor, attackOutcome.strikes, attackOutcome.threshold, "", attackOutcome.confirmBoon) : ""}` : "";
     decision = `<div class="moss-roll-decision resolved"><p><strong>Success confirmed.</strong>${statusHtml}</p>${attackDamage}</div>`;
   } else decision = mossDecisionHtml(actor, label, result, target);
   next = next.replace(/<div class="moss-roll-decision"[\s\S]*?<\/div>/, decision);
   return next;
 }
 
+
+async function mossRecoveredAttackOutcome(actor,message,result) {
+  const meta = message.getFlag?.(SYSTEM_ID,"attackRules") ?? {};
+  const targetUuid = message.getFlag?.(SYSTEM_ID,"attackTargetTokenUuid") ?? "";
+  const token = targetUuid ? await fromUuid(targetUuid) : null;
+  const crouching = Boolean(meta.crouching && actor.system.crouchingCritterPrimed && mossEffectivePredatorAbility(actor) === "crouchingCritter");
+  const strikes = (Number(result) === 6 && mossIsHollow(token?.actor) && mossActorHasInclination(actor,"hollowTongueKiller")) || meta.berserker ? 2 : 1;
+  const crit = !meta.critDisabled && (crouching || Number(result) >= Number(meta.critThreshold ?? 6));
+  if (crouching && crit) await actor.update({"system.crouchingCritterPrimed":false});
+  return {strikes,crit,threshold:Number(meta.confirmThreshold ?? 6),confirmBoon:crouching && crit ? 1 : 0};
+}
 
 function mossTokenUuidFromTarget(token) {
   return token?.document?.uuid ?? token?.uuid ?? "";
@@ -377,7 +388,7 @@ function mossExplodeHtml(actor, strikes, threshold = 6, history = "", confirmBoo
   return `<div class="moss-explode-control" data-actor-uuid="${actor?.uuid ?? ""}" data-strikes="${Number(strikes)}" data-threshold="${Number(threshold)}" data-history="${history}" data-confirm-boon="${Number(confirmBoon)}">
     <p><strong>Damage:</strong> <span class="moss-damage-value">${Number(strikes)}</span> Strike${Number(strikes) === 1 ? "" : "s"}</p>
     ${history ? `<p class="moss-explode-history"><small>Explosion rolls: ${history}</small></p>` : ""}
-    <button type="button" class="moss-roll-action moss-explode-button" data-action="explode-die">Explode Dice</button>
+    <button type="button" class="moss-roll-action moss-explode-button" data-action="explode-die">Explode Dice${confirmBoon ? " — Boon" : ""}</button>
   </div>`;
 }
 
@@ -675,11 +686,12 @@ Hooks.on("renderChatMessage", (message, html) => {
       const wasSuccess = result !== 1 && result >= target;
       result += 1;
       const nowSuccess = result !== 1 && result >= target;
-      flavor = mossReplaceDecisionFlavor(flavor, actor, label, result, target, ` 1 Karma spent.`);
+      const outcome = label === "Attack" && !wasSuccess && nowSuccess ? await mossRecoveredAttackOutcome(actor,message,result) : null;
+      flavor = mossReplaceDecisionFlavor(flavor, actor, label, result, target, ` 1 Karma spent.`,outcome);
       await message.update({flavor});
       if (label === "Attack" && !wasSuccess && nowSuccess) {
         const damageTargetUuid = message.getFlag?.(SYSTEM_ID, "attackTargetTokenUuid") ?? "";
-        if (damageTargetUuid) await mossRequestStrikeDamage(damageTargetUuid, 1);
+        if (damageTargetUuid) await mossRequestStrikeDamage(damageTargetUuid, outcome?.strikes ?? 1);
       }
       ui.notifications.info(`${actor.name} spends 1 Karma. Result increased to ${result}.`);
       return;
@@ -693,11 +705,12 @@ Hooks.on("renderChatMessage", (message, html) => {
       const reroll = await (new Roll("1d6")).evaluate();
       void showSupplemental3DRoll(reroll);
       result = Number(reroll.total);
-      flavor = mossReplaceDecisionFlavor(flavor, actor, label, result, target, ` Hero Die spent; rerolled to ${result}.`);
+      const outcome = label === "Attack" && result !== 1 && result >= target ? await mossRecoveredAttackOutcome(actor,message,result) : null;
+      flavor = mossReplaceDecisionFlavor(flavor, actor, label, result, target, ` Hero Die spent; rerolled to ${result}.`,outcome);
       await message.update({flavor});
       if (label === "Attack" && result !== 1 && result >= target) {
         const damageTargetUuid = message.getFlag?.(SYSTEM_ID, "attackTargetTokenUuid") ?? "";
-        if (damageTargetUuid) await mossRequestStrikeDamage(damageTargetUuid, 1);
+        if (damageTargetUuid) await mossRequestStrikeDamage(damageTargetUuid, outcome?.strikes ?? 1);
       }
     }
   }));
@@ -1738,7 +1751,7 @@ Hooks.once("init", () => {
         context.suppressedInclinationOptions = [{key:"",label:"— Choose lost Inclination —",selected:!this.actor.system.suppressedInclination}, ...allIncsForSuppression.map(key => ({key,label:INCLINATIONS[key]?.label ?? key,selected:this.actor.system.suppressedInclination===key}))];
         context.damagedEquipmentCritVulnerable = Boolean(this.actor.system.damagedEquipmentCritVulnerable);
         context.predatorStateLabel = this.actor.system.predatorState === "win" ? "PREDATOR" : this.actor.system.predatorState === "tie" ? "TIE" : this.actor.system.predatorState === "loss" ? "PREY" : "NOT RESOLVED";
-        const activeCombatActorsForKarma = game.combat?.combatants?.map(c => c.actor).filter(Boolean) ?? [];
+        const activeCombatActorsForKarma = game.combat?.started ? game.combat.combatants?.map(c => c.actor).filter(Boolean) ?? [] : [];
         const hollowTongueForKarma = activeCombatActorsForKarma.some(a => a.type === "enemy" && Boolean(a.system.isHollowTongue));
         const scarredForKarma = this._activeInclinations().includes("scarred");
         context.karmaStateLabel = scarredForKarma ? "LOCKED — SCARRED" : this.actor.system.path === "priest" && mossFightingHollow() ? "AVAILABLE — RIGHTEOUS FURY" : hollowTongueForKarma && this.actor.system.path !== "priest" ? "LOCKED — HOLLOW TONGUE" : this.actor.system.predatorState ? (this.actor.system.karmaAvailable ? "AVAILABLE" : "LOCKED") : "NORMAL";
@@ -1748,7 +1761,7 @@ Hooks.once("init", () => {
         context.attackStyleLabel = ({melee:"Melee Weapon",largeMelee:"Large / Two-Handed Melee",natural:"Natural / Bare Paws",polearm:"Polearm",ranged:"Ranged",mountedRanged:"Mounted Ranged",swarmStrike:"Swarm Strike (Ranged)"})[this.actor.system.attackStyle] ?? "Melee Weapon";
         const autoNotes = [];
         const incs = this._activeInclinations();
-        const activeCombatActors = game.combat?.combatants?.map(c => c.actor).filter(Boolean) ?? [];
+        const activeCombatActors = game.combat?.started ? game.combat.combatants?.map(c => c.actor).filter(Boolean) ?? [] : [];
         const activeEnemies = activeCombatActors.filter(a => a.type === "enemy");
         const hollowTongueActive = activeEnemies.some(a => Boolean(a.system.isHollowTongue));
         const hollowEyesActive = activeEnemies.some(a => Boolean(a.system.isHollowEyes));
@@ -1818,6 +1831,7 @@ Hooks.once("init", () => {
         context.scarredBoon1Options = scarredChoices.map(([key,label]) => ({key,label,selected:this.actor.system.scarredBoon1===key}));
         context.scarredBoon2Options = scarredChoices.map(([key,label]) => ({key,label,selected:this.actor.system.scarredBoon2===key}));
         context.chefStartingGranted = Boolean(this.actor.system.chefStartingGranted);
+        context.retiredInclinationNotice = ["inclination1","inclination2","inclination3"].some(k => this.actor.getFlag?.(SYSTEM_ID,"v027RetiredChoices")?.[k]) && (!this.actor.system.inclination1 || !this.actor.system.inclination2 || (this.actor.system.path==="frogTosser" && this.actor.system.frogWayChoice==="inclination" && !this.actor.system.inclination3));
         context.hasSalescritter = incs.includes("salescritter");
         context.hasFamiliarScents = incs.includes("familiarScents");
         context.hasSneakAttack = incs.includes("sneakAttack");
@@ -3595,7 +3609,7 @@ Hooks.once("init", () => {
       await roll.toMessage({
         speaker: ChatMessage.getSpeaker({actor: this.actor}),
         flavor: `<div class="moss-chat moss-roll-card${success ? " moss-chat-success" : " moss-chat-danger"}"><h3>${this.actor.name} — Attack</h3><p>Target: <strong>${foundry.utils.escapeHTML(damageTargetToken.name ?? damageTargetToken.actor?.name ?? "NPC")}</strong> — To Hit <strong>${target}+</strong></p><p>${poolText}; kept <strong><span class="moss-kept-value">${kept}</span></strong></p><p class="moss-result ${success ? "success" : "failure"}">${success ? "HIT" : "MISS"}</p>${critText}${damageText}${noteText}${bugFuText}${decisions}</div>`,
-        flags: {[SYSTEM_ID]: {attackTargetTokenUuid: damageTargetTokenUuid}}
+        flags: {[SYSTEM_ID]: {attackTargetTokenUuid: damageTargetTokenUuid,attackRules:{critThreshold,confirmThreshold,critDisabled,crouching:crouchingPrimed,berserker:mossEffectivePredatorAbility(this.actor)==="berserker" && s.predatorAbilityActive && Number(s.strikes?.value??0)===1 && !isSwarmStrike}}}
       });
       const immediateDamage = (success ? strikes : 0) + supplementalImmediateStrikes;
       if (immediateDamage > 0) await mossRequestStrikeDamage(damageTargetTokenUuid, immediateDamage);
