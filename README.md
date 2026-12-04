@@ -1,6 +1,6 @@
 # Moss & Stone — Framework Edition
 
-**v0.2.7 · Official v0.24 Inclinations & Predator Abilities test candidate**
+**v0.2.8 · Official v0.24 Items & Equipment test candidate**
 
 A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules engine. Framework Edition carries forward the original game mechanics and adds a customizable presentation layer. It has its own system ID, `moss-and-stone-framework`, and can be installed alongside the [original Foundry system](https://github.com/GMBen4/moss-and-stone-foundry).
 
@@ -13,7 +13,7 @@ A community Foundry VTT implementation of Moss & Stone, built on the EZD6 rules 
 
 ## Installation (private test branch)
 
-This is a test candidate, not a published Foundry release. While signed into GitHub, download the [v0.2.7 test branch archive](https://github.com/GMBen4/moss-and-stone-framework/archive/refs/heads/v0.2.7-inclinations-predator.zip). Stop Foundry, back up the test world's data, extract the archive and rename its top-level directory to `moss-and-stone-framework`. Install that directory under Foundry's `Data/systems/`, replacing the prior test system directory. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists and restart Foundry. Use the existing Framework Edition test world or create a fresh one. This branch does not migrate original-edition worlds with a different system ID.
+This is a test candidate, not a published Foundry release. While signed into GitHub, download the [v0.2.8 test branch archive](https://github.com/GMBen4/moss-and-stone-framework/archive/refs/heads/v0.2.8-items-equipment.zip). Stop Foundry, back up the test world's data, extract the archive and rename its top-level directory to `moss-and-stone-framework`. Install that directory under Foundry's `Data/systems/`, replacing the prior test system directory. Confirm that `Data/systems/moss-and-stone-framework/system.json` exists and restart Foundry. Use the existing Framework Edition test world or create a fresh one. This branch does not migrate original-edition worlds with a different system ID.
 
 The Pass 1 and Pass 2 migrations remain intact. Retired Inclinations are archived on Actors and their slots made available for reselection; Heightened Senses migrates to Stone Touched. The Hollow Killer display name changes without changing its internal selection key. Existing Hollow Hunter actors retain their stable internal Path key; the former default Miraculous Save of 6 is migrated to 5 once, while other values are preserved. A manually customized 6 cannot be distinguished from the old default.
 
