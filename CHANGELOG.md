@@ -2,6 +2,8 @@
 
 ## v0.2.7 — Official Moss & Stone v0.24: Inclinations & Predator Abilities (test candidate)
 
+- Pass 3 retest: all Predator Ability descriptions use the supplied v0.24 wording (pages 42–43, whitespace normalized). Kept separate automation status hints. Ride 'em, Cowboy thrown-off Armor Save now uses damage-aware defense, Protection and Hero Dice; an unresolved failed save costs one Strike, using ordinary hit damage as a default because the ability does not specify a separate amount.
+
 - Pass 3 retest fix: Close the Gap and Ride 'em, Cowboy controls remain visible when selected, with explicit availability messages and disabled states. Range and target validation remain on activation.
 
 - Pass 3 retest fix: Stone Touched remains visible with its availability reason and usable stone count. Refresh open sheets on combat start/end and round changes. Resolve Predator Round requires a started encounter, preventing misleading pre-start access flags.
