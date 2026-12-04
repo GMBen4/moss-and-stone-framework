@@ -1965,6 +1965,20 @@ const mossOpenOracle = registerGMTool({
 function mossRefreshOracleIfOpen() {
   if (game.user?.isGM && mossOracleApp?.rendered) mossOracleApp.render({force:false}).catch(error => console.error("Moss & Stone Oracle refresh", error));
 }
+Hooks.on("preUpdateActor",(actor,changes,options)=>{
+  if (actor.type !== "adventurer") return;
+  const sys=actor.system;
+  const next=changes["system.heroDice"] ?? changes.system?.heroDice;
+  if (next !== undefined && !options?.mossSkipSammichAccounting) {
+    const spent=Math.max(0,Number(sys.heroDice??0)-Number(next));
+    if (spent) {
+      if (Number(sys.sammichExtraHeroDice??0)>0) changes["system.sammichExtraHeroDice"]=Math.max(0,Number(sys.sammichExtraHeroDice)-spent);
+      if ([sys.activeSammichPreset,sys.activeSammichSecondaryPreset].includes("pbj")) changes["system.sammichHeroDiceOwed"]=Number(sys.sammichHeroDiceOwed??0)+spent;
+    }
+  }
+  const hp=changes["system.strikes.value"] ?? changes.system?.strikes?.value;
+  if (hp !== undefined && Number(hp)<=0 && sys.path==="corrupted") changes["system.corruptedTransformed"]=true;
+});
 Hooks.on("updateActor", mossRefreshOracleIfOpen);
 Hooks.on("createActor", mossRefreshOracleIfOpen);
 Hooks.on("deleteActor", mossRefreshOracleIfOpen);
@@ -2216,6 +2230,7 @@ Hooks.once("init", () => {
         if (this.actor.system.whisperEffects?.protection) autoNotes.push("Whisper Stone of Protection: the next failed Armor Save is absorbed by the stones.");
         context.itemSceneEffectsText = [this.actor.system.whisperEffects?.lucky ? "Lucky" : "", this.actor.system.whisperEffects?.protection ? "Protection" : ""].filter(Boolean).join(", ");
         context.hasSammichGyroAction = activeSammichPresets.includes("gyro");
+        context.hasPepperPanini = activeSammichPresets.includes("pepperPanini");
         context.hasSammichHabeneroAction = activeSammichPresets.includes("habenero");
         context.automaticAbilityNotes = autoNotes.join("\n");
         context.whisperStoneItems = this.actor.items.filter(i => i.type === "whisperStone").map(i => { const known = Boolean(i.system.identified) || this.actor.system.path === "scholar"; const data = WHISPER_STONES[i.system.preset] ?? null; return {id:i.id,name:known && data ? data.label : (known ? i.name : "Unidentified Whisper Stone"),description:i.system.description ?? "",identified:Boolean(i.system.identified),drained:Boolean(i.system.drained),manualPending:Boolean(i.system.manualPending)}; });
@@ -4524,6 +4539,12 @@ Hooks.once("init", () => {
       return deaths;
     }
 
+    async _expireDayItems(adventurers) {
+      for (const a of adventurers) {
+        if (a.system.activeSammichName || a.system.activeSammichPreset || a.system.activeSammichSecondaryPreset || a.system.sammichTempStrikeBonus || a.system.sammichExtraHeroDice || a.system.sammichHeroDiceOwed) await a.sheet._clearCurrentSammichEffects(true,true);
+      }
+    }
+
     async _advanceMossMedicDay(adventurers) {
       for (const a of adventurers) {
         const updates = {};
@@ -4601,6 +4622,7 @@ Hooks.once("init", () => {
         }
       }
 
+      await this._expireDayItems(adventurers);
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({actor:this.actor}),
         content: `<div class="moss-chat"><h3>Full Night's Rest</h3><p>Spent <strong>1 Supply</strong>. Each normal Adventurer restores <strong>1 Strike</strong>. Corrupted Adventurers use their special daily recovery instead.</p><p>Poison advances to the next day; surviving Poisoned Adventurers may attempt their new daily Poison Save.</p></div>`
@@ -4673,6 +4695,7 @@ Hooks.once("init", () => {
         }
       }
 
+      await this._expireDayItems(adventurers);
       await ChatMessage.create({
         speaker:ChatMessage.getSpeaker({actor:this.actor}),
         content:`<div class="moss-chat"><h3>Safe Zone Rest</h3><p>${clearedPenalties ? "Travel penalties are cleared." : "There were no active travel penalties."} Normal Adventurers completely restore Strikes. Corrupted Adventurers use their daily recovery instead.</p>${tier>=2 ? `<p>Tier ${tier} Safe Zone treatment cures Poison${poisonCured ? ` for <strong>${poisonCured}</strong> Adventurer${poisonCured===1?"":"s"}` : ""}.</p>` : ""}</div>`
@@ -4709,6 +4732,7 @@ Hooks.once("init", () => {
       const mossMeal = adventurers.some(a => a.system.mossEdibleHealingPending);
       await this._advanceMossMedicDay(adventurers);
       if (mossMeal) {
+        await this._expireDayItems(adventurers);
         for (const a of adventurers) if (!a.system.poisonDead && a.system.path === "corrupted") await this._recoverCorrupted(a);
         await ChatMessage.create({speaker:ChatMessage.getSpeaker({actor:this.actor}),content:mossCard("Edible Healing — Night Rest","<p>The prepared Moss meal feeds the party; no new Supply shortage penalty. Existing shortages remain until a Safe Zone. Ordinary Strike recovery from a Moss meal is left to the RR.</p>","success")});
         return this.render(false);
@@ -4766,6 +4790,7 @@ Hooks.once("init", () => {
         if (a.system.path === "corrupted") await this._recoverCorrupted(a);
       }
 
+      await this._expireDayItems(adventurers);
       const detail = {
         1:"Maximum Strikes are reduced by 1. Starving can stack.",
         2:"Strength-related tasks and Melee Attacks gain 1 Bane.",
@@ -5000,9 +5025,13 @@ Hooks.once("init", () => {
       return "";
     }
 
-    async _clearCurrentSammichEffects(clearDisplay=true) {
+    async _clearCurrentSammichEffects(clearDisplay=true, newDay=false) {
       const bonus=Number(this.actor.system.sammichTempStrikeBonus??0);
-      const updates={"system.sammichTempStrikeBonus":0};
+      const sys=this.actor.system;
+      const extra=Math.max(0,Math.min(Number(sys.heroDice??0),Number(sys.sammichExtraHeroDice??0)));
+      const returned=newDay ? Math.max(0,Number(sys.sammichHeroDiceOwed??0)) : 0;
+      const updates={"system.sammichTempStrikeBonus":0,"system.sammichExtraHeroDice":0,"system.heroDice":Math.max(0,Number(sys.heroDice??0)-extra)+returned,"system.sammichHabeneroTurn":""};
+      if (newDay) updates["system.sammichHeroDiceOwed"]=0;
       if (bonus>0) {
         const oldMax=Number(this.actor.system.strikes?.max??0);
         const newMax=Math.max(0,oldMax-bonus);
@@ -5016,18 +5045,23 @@ Hooks.once("init", () => {
         updates["system.activeSammichSecondaryPreset"]="";
         updates["system.sammich"]="";
       }
-      await this.actor.update(updates);
+      await this.actor.update(updates,{mossSkipSammichAccounting:true});
     }
 
     async _applySammichEffects(presets) {
       const applied=[];
+      if (presets.includes("iceCream")) {
+        await this.actor.update({"system.heroDice":Number(this.actor.system.heroDice??0)+3,"system.sammichExtraHeroDice":3});
+        applied.push("Ice Cream Sammich granted 3 extra Hero Dice for today");
+      }
+      if (presets.includes("pbj")) applied.push("Peanut Butter and Jelly tracks Hero Dice spent today for return tomorrow");
       if (presets.includes("egg")) {
         const bonus=2;
         const max=Number(this.actor.system.strikes?.max??0), cur=Number(this.actor.system.strikes?.value??0);
         await this.actor.update({"system.strikes.max":max+bonus,"system.strikes.value":cur+bonus,"system.sammichTempStrikeBonus":bonus});
         applied.push("Egg Sammich added +2 temporary Strikes");
       }
-      if (presets.includes("froggyFlatbread") && (this.actor.system.poisonActive || Number(this.actor.system.poisonMarks??0)>0)) {
+      if (presets.includes("froggyFlatbread") && !this.actor.system.poisonDead && (this.actor.system.poisonActive || Number(this.actor.system.poisonMarks??0)>0)) {
         await this.actor.update({"system.poisonMarks":0,"system.poisonActive":false,"system.poisonDays":0,"system.poisonDailySaveUsed":false,"system.poisonDead":false,"system.poisonTerminal":false});
         applied.push("Froggy Flatbread removed existing Poison and grants immunity for the day");
       }
@@ -5041,8 +5075,21 @@ Hooks.once("init", () => {
       event.preventDefault();
       const action=event.currentTarget.dataset.sammichAction;
       const presets=this._activeSammichPresets();
+      if (action === "pepper-panini") {
+        if (!presets.includes("pepperPanini")) return;
+        const target=mossSingleAttackTarget(this.actor);
+        if (!target) return ui.notifications.warn("Target exactly one enemy in melee range.");
+        const ok=await foundry.applications.api.DialogV2.confirm({window:{title:"Pepper Panini"},content:"<p>Confirm the enemy is in melee range. This uses your attack action.</p>",yes:{label:"Bite"},no:{label:"Cancel"},rejectClose:false});
+        if (!ok) return;
+        const roll=await (new Roll("1d6")).evaluate();
+        const burned=Number(roll.total)!==6;
+        if (burned) await mossRequestStrikeDamage(mossTokenUuidFromTarget(target),1);
+        await roll.toMessage({speaker:ChatMessage.getSpeaker({actor:this.actor}),flavor:mossCard("Pepper Panini",`<p>${foundry.utils.escapeHTML(target.name)} rolls to avoid the burn (6+): <strong>${roll.total}</strong>.</p><p>${burned?"Burned — 1 Strike.":"Avoids the burn — no damage."}</p><p>Uses the Adventurer's action; no attack roll.</p>`,burned?"success":"quiet")});
+        return;
+      }
       if (action === "gyro") {
         if (!presets.includes("gyro")) return;
+        if (mossKarmaBlocked(this.actor)) return ui.notifications.warn("Karma cannot be spent right now.");
         const karma=Number(this.actor.system.karma??0);
         if (karma<3) return ui.notifications.warn("You need 3 Karma to convert it into 1 Hero Die.");
         await this.actor.update({"system.karma":karma-3,"system.heroDice":Number(this.actor.system.heroDice??0)+1});
@@ -5050,6 +5097,11 @@ Hooks.once("init", () => {
       }
       if (action === "habenero") {
         if (!presets.includes("habenero")) return;
+        const combat=game.combat;
+        if (!combat?.started) return ui.notifications.warn("Start combat first.");
+        const turnKey=combat.id+":"+combat.round;
+        if (this.actor.system.sammichHabeneroTurn===turnKey) return ui.notifications.warn("Extra attack already used this round.");
+        await this.actor.update({"system.sammichHabeneroTurn":turnKey});
         const roll=await (new Roll("1d6")).evaluate();
         const hurt=Number(roll.total)===1;
         if (hurt) await this.actor.update({"system.strikes.value":Math.max(0,Number(this.actor.system.strikes?.value??0)-1)});
@@ -5074,7 +5126,7 @@ Hooks.once("init", () => {
 
     async _clearSammich(event) {
       event.preventDefault();
-      await this._clearCurrentSammichEffects(true);
+      await this._clearCurrentSammichEffects(true,true);
       this.render(false);
     }
 
